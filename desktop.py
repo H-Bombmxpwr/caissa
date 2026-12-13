@@ -123,6 +123,40 @@ class DesktopSettings:
         return {'cancelled': True}
 
 
+_FIRST_CLICK_INSTALLED = False
+
+
+def accept_first_click():
+    """On macOS, let a click on the window when it is not the active one go through.
+
+    By default macOS spends that click on bringing the window forward and the web view
+    never sees it: the sidebar button lights up under the pointer and nothing happens,
+    so every move between views took two clicks after visiting any other app. Browsers
+    and Electron (acceptFirstMouse) pass that click on; pywebview's WKWebView did not.
+    Does nothing on other platforms or when the Cocoa back-end is unavailable.
+    """
+    if sys.platform != "darwin":
+        return False
+    try:
+        import objc
+        from webview.platforms.cocoa import BrowserView
+    except Exception:                                # noqa: BLE001 — not this back-end
+        return False
+    global _FIRST_CLICK_INSTALLED
+    if _FIRST_CLICK_INSTALLED:
+        return True
+    host = BrowserView.WebKitHost
+
+    def acceptsFirstMouse_(self, event):             # noqa: N802 — Objective-C selector
+        return True
+
+    objc.classAddMethods(host, [objc.selector(
+        acceptsFirstMouse_, selector=b"acceptsFirstMouse:", signature=b"Z@:@")])
+
+    _FIRST_CLICK_INSTALLED = True
+    return True
+
+
 def bundle_root():
     """Where the app's files live — the source tree, or the PyInstaller bundle."""
     return getattr(sys, "_MEIPASS", ROOT)
@@ -197,6 +231,7 @@ def main():
             import webview                           # pywebview
 
             settings = DesktopSettings(data_dir, overridden)
+            accept_first_click()
             window = webview.create_window(
                 APP_NAME, url,
                 js_api=settings,
