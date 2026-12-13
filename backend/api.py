@@ -320,8 +320,7 @@ class Api:
         if action == "position":
             fen = Chess(query.get("fen") or Chess().fen()).fen()
             report = openingtree.position(self.library, fen, filters)
-            report["indexed_games"] = self.library.connect().execute(
-                "SELECT COUNT(DISTINCT game_id) FROM positions").fetchone()[0]
+            report["indexed_games"] = self.library.indexed_total()
             return 200, report
 
         raise ApiError("unsupported tree request", 404)

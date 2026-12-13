@@ -27,6 +27,35 @@ CREATE TABLE IF NOT EXISTS collection_folders (
 CREATE TABLE IF NOT EXISTS game_tags (
  game_id INTEGER REFERENCES games(id) ON DELETE CASCADE, tag TEXT NOT NULL,
  PRIMARY KEY(game_id, tag));
+
+-- Which games have a position index, one row a game. Every indexed game has exactly
+-- one ply-0 row in positions, so triggers on that row keep this exact whoever writes
+-- positions. Counting it is one row a game rather than one row a half-move.
+CREATE TABLE IF NOT EXISTS indexed_games (game_id INTEGER PRIMARY KEY);
+-- Bumped whenever the indexed set, or a collection an indexed game sits in, changes.
+-- Library caches its per-collection counts against this number.
+CREATE TABLE IF NOT EXISTS index_version (id INTEGER PRIMARY KEY CHECK (id = 1), v INTEGER NOT NULL);
+INSERT OR IGNORE INTO index_version VALUES (1, 0);
+CREATE TRIGGER IF NOT EXISTS indexed_add AFTER INSERT ON positions WHEN NEW.ply = 0 BEGIN
+  INSERT OR IGNORE INTO indexed_games VALUES (NEW.game_id);
+  UPDATE index_version SET v = v + 1;
+END;
+CREATE TRIGGER IF NOT EXISTS indexed_drop AFTER DELETE ON positions WHEN OLD.ply = 0 BEGIN
+  DELETE FROM indexed_games WHERE game_id = OLD.game_id;
+  UPDATE index_version SET v = v + 1;
+END;
+CREATE TRIGGER IF NOT EXISTS indexed_owner_move AFTER UPDATE OF collection_id ON games
+WHEN EXISTS (SELECT 1 FROM indexed_games WHERE game_id = NEW.id) BEGIN
+  UPDATE index_version SET v = v + 1;
+END;
+CREATE TRIGGER IF NOT EXISTS indexed_link_add AFTER INSERT ON game_collections
+WHEN EXISTS (SELECT 1 FROM indexed_games WHERE game_id = NEW.game_id) BEGIN
+  UPDATE index_version SET v = v + 1;
+END;
+CREATE TRIGGER IF NOT EXISTS indexed_link_drop AFTER DELETE ON game_collections
+WHEN EXISTS (SELECT 1 FROM indexed_games WHERE game_id = OLD.game_id) BEGIN
+  UPDATE index_version SET v = v + 1;
+END;
 '''
 
 class Study:
@@ -36,6 +65,15 @@ class Study:
         if 'category' not in {r[1] for r in library.connect().execute('PRAGMA table_info(folders)')}:
             library.connect().execute("ALTER TABLE folders ADD COLUMN category TEXT NOT NULL DEFAULT 'Games to study'")
             library.connect().commit()
+        # A library indexed before indexed_games existed is listed once, from the
+        # positions index (one pass over positions_game), and never again.
+        db = library.connect()
+        if not db.execute("SELECT 1 FROM settings WHERE key='backfill:indexed_games'").fetchone():
+            with library._write_lock, db:
+                db.execute('INSERT OR IGNORE INTO indexed_games SELECT DISTINCT game_id FROM positions '
+                           'WHERE game_id IS NOT NULL')
+                db.execute('UPDATE index_version SET v = v + 1')
+                db.execute("INSERT OR REPLACE INTO settings VALUES ('backfill:indexed_games','1')")
         self.lock = threading.Lock()
         self.state = {'running': False, 'done': 0, 'errors': 0, 'total': 0, 'collection': None}
 
@@ -131,7 +169,7 @@ class Study:
         decades = [dict(decade=d, games=n) for d, n in sorted(by_decade.items())]
         return dict(hash=key, games=games, moves=moves, decades=decades,
                     pins=[dict(r) for r in db.execute('SELECT * FROM pins WHERE hash=?', (key,))],
-                    indexed_games=db.execute('SELECT COUNT(DISTINCT game_id) FROM positions').fetchone()[0])
+                    indexed_games=self.library.indexed_total())
 
     def pin(self, body):
         fen = body['fen']

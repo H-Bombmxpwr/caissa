@@ -34,10 +34,12 @@
           :'the same report turned on yourself — the openings you actually play, the lines you lose in, the moves that cost the most centipawns, and the time trouble around them. Any mistake it finds can be saved as a practice position that comes back on a schedule until you play it right.'}));
       fetchFields.hidden=source.value==='local';
     }
-    content.append(h('section.card.card-pad',[
-      h('h2',{text:'Start here'}),
+    // The form comes first and the explanation folds away under it: the instructions
+    // used to fill the screen above the very fields they described. The one-line
+    // purpose of the chosen mode stays visible, since it changes with the choice.
+    const guide=h('details.card.card-pad.how-it-works',[
+      h('summary',{text:'How the Player lab works'}),
       h('p',{text:'The Player Lab replays one person’s games and reports what keeps happening in them. Name the player, choose where the games come from, and press Build report once: fetching, indexing and the report itself all happen in that single run. Nothing is guessed — every figure links to the games it came from.'}),
-      purpose,
       h('ol',[
         h('li',{text:'Name the player. Opponent prep wants their exact PGN name or online handle; My prep fills in your linked Lichess username by itself.'}),
         h('li',{text:'Choose where the games come from. Fetching from Lichess or Chess.com takes the newest games in the chosen time control — the last 100 by default, any number you like, or every game on the profile.'}),
@@ -45,7 +47,7 @@
         h('li',{text:'Build report. Openings, weak lines and mistakes arrive as boards you can click straight through to the analysis board, and the games just fetched are handed to the opening explorer.'})
       ]),
       h('p.muted',{text:'Score means wins plus half of draws for the named player, whoever that is. Minimum games controls which lines are eligible to be called weak; start with 5. Move-quality and clock sections need games carrying saved evaluations and clock times, which Lichess exports provide and most other sources do not.'})
-    ]));
+    ]);
     const speed=select([['','All time controls'],['bullet','Bullet'],['blitz','Blitz'],['rapid','Rapid'],
                         ['classical','Classical'],['correspondence','Correspondence']],'');
     const since=h('input',{type:'date'}), until=h('input',{type:'date'});
@@ -285,7 +287,7 @@
 
     content.append(accountHint,h('div.filters',[field('Player',player),field('Report',mode),field('Games',source),
       field('Time control',speed),field('From (optional)',since),field('Through (optional)',until),
-      field('Minimum games for a weak line',minimum),run]),fetchFields,output);
+      field('Minimum games for a weak line',minimum),run]),fetchFields,purpose,guide,output);
     player.addEventListener('keydown',e=>{if(e.key==='Enter')run.click();});
   };
 })();

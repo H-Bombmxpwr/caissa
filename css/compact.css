@@ -1,0 +1,67 @@
+/* Layout tightening, loaded last.
+
+   The pages were laid out like a brochure: a 72px masthead, then a kicker, a 32px
+   serif title and a subtitle, then on the database four stat tiles. On a 1440x900
+   laptop that left nine games visible, and on the analysis board pushed the move
+   buttons below the fold. Everything here gives that height back to the content. */
+
+/* ---- masthead and page heading ---------------------------------------------- */
+.desk-top{height:52px}
+.desk-body{padding-top:18px}
+.page-heading{align-items:center;margin-bottom:14px;gap:16px}
+.page-title{display:flex;align-items:baseline;gap:14px;min-width:0;flex-wrap:wrap}
+.page-heading h1{font:24px/1.2 Georgia,serif;margin:0}
+.page-heading .page-title p{margin:0;font-size:12px;color:var(--text-dim);line-height:1.4}
+.library-summary strong{color:var(--text-strong);font-weight:600}
+.library-summary .sep{color:var(--border)}
+
+/* ---- sidebar groups ---------------------------------------------------------- */
+.module-nav{display:flex;flex-direction:column;gap:14px;margin-top:0}
+.nav-group{display:grid;gap:2px}
+.nav-group .nav-label{margin:0 0 4px}
+.module-nav button{padding:8px 13px}
+.module-nav button span{font-size:17px}
+.nav-group-end{border-top:1px solid #3a5548;padding-top:10px}
+.sidebar{gap:20px}
+
+/* ---- games table: column chooser --------------------------------------------- */
+.column-menu{position:relative}
+.column-menu>summary{list-style:none;cursor:pointer}
+.column-menu>summary::-webkit-details-marker{display:none}
+.column-menu-list{position:absolute;right:0;top:calc(100% + 6px);z-index:20;display:grid;gap:6px;
+  min-width:180px;padding:12px 14px;background:var(--bg-2,#fffefb);border:1px solid var(--border);
+  border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.12)}
+.column-menu-list label{display:flex;align-items:center;gap:8px;font-size:13px;white-space:nowrap;cursor:pointer}
+table.games td{padding:11px 9px}
+table.games th{padding:12px 9px;letter-spacing:.3px}
+table.games td:first-child,table.games th:first-child{padding-left:15px}
+
+/* ---- Player lab: the explanation folds away under the form --------------------- */
+.how-it-works{margin:14px 0}
+.how-it-works>summary{cursor:pointer;font-weight:600}
+.how-it-works[open]>summary{margin-bottom:10px}
+.mode-purpose{margin:10px 0 0;font-size:13px;line-height:1.55;max-width:90ch}
+
+/* ---- drop a PGN anywhere ------------------------------------------------------- */
+.drop-overlay{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;
+  background:rgba(24,55,45,.55);pointer-events:none}
+.drop-overlay[hidden]{display:none}
+.drop-overlay>div{display:grid;gap:6px;text-align:center;padding:36px 48px;border:2px dashed #fff9e9;
+  border-radius:14px;color:#fff9e9;background:rgba(24,55,45,.75)}
+.drop-overlay strong{font:24px Georgia,serif}
+
+@media(max-width:700px){
+  .page-heading{flex-direction:column;align-items:flex-start}
+  .page-heading h1{font-size:22px}
+}
+
+/* Long opening and tournament names are cut short rather than pushing the last
+   columns off the right edge; the full text is the cell's tooltip. */
+table.games td .clip{overflow:hidden;text-overflow:ellipsis}
+table.games td.col-opening .clip{max-width:175px}
+table.games td.col-event .clip{max-width:125px}
+table.games td.col-white .clip,table.games td.col-black .clip{max-width:115px}
+table.games td.col-annotator .clip{max-width:140px}
+table.games .elo{color:var(--text-dim);font-size:11px;margin-left:2px}
+/* On a laptop the game list needs the width more than the preview does. */
+@media(min-width:951px) and (max-width:1600px){.library-grid{grid-template-columns:minmax(0,1fr) 255px}}

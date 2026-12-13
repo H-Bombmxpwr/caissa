@@ -345,13 +345,13 @@ with tempfile.TemporaryDirectory(prefix='caissa-browser-') as data:
                 page.evaluate('(view)=>Caissa.go(view)',view)
                 assert page.locator('.view-error').count()==0,view
             page.evaluate('''async()=>{await Caissa.api('games',{pgn:'[Event "Delete me"]\\n[White "Match"]\\n[Result "*"]\\n\\n1. e4 e5 *'});Caissa.state.filters={event:'Delete me'};await Caissa.go('database');}''')
-            before=page.locator('.stat-grid .metric strong').first.inner_text()
+            before=page.locator('.library-summary strong').first.inner_text()
             page.get_by_role('button',name='Delete matching games',exact=True).click()
             page.get_by_role('button',name='Delete 1 games',exact=True).click()
             page.wait_for_function('document.querySelector(".pagination").textContent.includes("0 games")')
             # The library total is a whole-library count, so it has to fall without a reload.
-            page.wait_for_function('(was)=>document.querySelector(".stat-grid .metric strong").textContent!==was',arg=before)
-            assert page.locator('.stat-grid .metric strong').first.inner_text()=='0',page.locator('.stat-grid').inner_text()
+            page.wait_for_function('(was)=>document.querySelector(".library-summary strong").textContent!==was',arg=before)
+            assert page.locator('.library-summary strong').first.inner_text()=='0',page.locator(".library-summary").inner_text()
             # An import started in one view has to land in the database without a reload,
             # even when the user walks away from the view that kicked it off.
             page.evaluate('Caissa.go("imports")')
@@ -359,9 +359,9 @@ with tempfile.TemporaryDirectory(prefix='caissa-browser-') as data:
             page.locator('#workspace textarea').first.fill('[Event "Fresh"]\n[White "Alpha"]\n[Black "Beta"]\n[Result "1-0"]\n\n1. d4 d5 1-0')
             page.get_by_role('button',name='Import PGN',exact=True).click()
             page.evaluate('Caissa.state.filters={};Caissa.go("database")')
-            page.wait_for_function('document.querySelector(".stat-grid .metric strong").textContent==="1"',timeout=20000)
-            assert page.locator('table.games tbody tr').first.locator('td').nth(1).inner_text()=='Alpha','the imported White player is listed straight away'
-            assert page.locator('table.games tbody tr').first.locator('td').nth(3).inner_text()=='Beta','the imported Black player is listed straight away'
+            page.wait_for_function('document.querySelector(".library-summary strong").textContent==="1"',timeout=20000)
+            assert page.locator('table.games tbody tr').first.locator('td').nth(0).inner_text()=='Alpha','the imported White player is listed straight away'
+            assert page.locator('table.games tbody tr').first.locator('td').nth(1).inner_text()=='Beta','the imported Black player is listed straight away'
             # Opening names and their ECO span are offered from the library itself.
             page.get_by_role('button',name='Filters',exact=True).click()
             page.get_by_label('Colour',exact=True).select_option('white')

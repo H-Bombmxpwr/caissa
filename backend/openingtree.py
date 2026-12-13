@@ -349,18 +349,9 @@ def _line_to(library, game_id, ply, san, cache=None):
 
 
 def players(library, collection=None, limit=40):
-    """Who appears most often in a collection, so the report can be pointed at someone."""
-    clauses, params = [], []
-    if collection:
-        clauses.append("(collection_id = ? OR id IN "
-                       "(SELECT game_id FROM game_collections WHERE collection_id = ?))")
-        params.extend([int(collection), int(collection)])
-    where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
-    rows = library.connect().execute(
-        "SELECT name, COUNT(*) AS games FROM ("
-        "  SELECT white AS name FROM games" + where +
-        "  UNION ALL SELECT black AS name FROM games" + where +
-        ") WHERE name IS NOT NULL AND name <> '' AND name <> '?' "
-        "GROUP BY name ORDER BY games DESC, name LIMIT ?",
-        params + params + [int(limit)]).fetchall()
-    return [dict(r) for r in rows]
+    """Who appears most often in a collection, so the report can be pointed at someone.
+
+    Read from player_counts / player_totals, which triggers keep current, rather than
+    grouped out of every game each time the explorer opens.
+    """
+    return library.players(collection, limit)

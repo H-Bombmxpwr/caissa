@@ -1,5 +1,51 @@
 PERFORMANCE — ALL THREE ITEMS DONE
-Updated 2026-09-27. Nothing here is outstanding; this is the record of what changed.
+Updated 2026-12-13. Nothing here is outstanding; this is the record of what changed.
+
+===============================================================================
+2026-12-13: FOUR MORE, FOUND MEASURING A 500,000-GAME LIBRARY
+===============================================================================
+
+Measured on a synthetic 500k-game library with 100k games position-indexed, warm.
+
+                                          before            after
+  Import into a big library ........... 360 games/s       3,100 games/s
+  /api/collections, every page change .. 0.7-0.8 s         ~0 ms (one recount
+                                                           after each index change)
+  "Recently added" sort ............... 130-440 ms        ~1 ms
+  Explorer player list (tree/players) . 840 ms            ~0 ms
+  Position report "N games indexed" ... ~160 ms           ~0 ms
+
+IMPORT DEDUPE — no more full-table set per batch
+  add_games loaded every source_id in the library into a set on each call, and the
+  importers call it once per hundred games, so a big import into a big library went
+  quadratic. Each game is now checked through games_signature and games_source_id.
+
+INDEXED COUNTS — indexed_games plus a version number
+  Every position-indexed game has exactly one ply-0 row, so triggers on positions keep
+  indexed_games (one row a game) exact, and bump index_version whenever the indexed
+  set or an indexed game's shelves change. Library caches the per-collection counts
+  against that version. The total that the explorer showed on every move reads the
+  same cache. (study.py)
+
+RECENTLY ADDED — games_added (added_at, id)
+
+PLAYER PICKER — player_totals and player_counts, kept by triggers
+  Exact under insert, delete, rename, move, link, unlink and collection deletion;
+  tests/test_kept_counts.py recounts from scratch after each. Two things that bite:
+  - A trigger on game_collections fired by the cascade from a deleted game cannot see
+    that game any more. So games has a BEFORE DELETE trigger that takes its own links'
+    counts down, and the link trigger stands aside when its game is gone.
+  - Ownership and each link are counted separately. delete_collection's rescue moves
+    a game onto a shelf it was linked to and then drops the link; merging the two
+    would take one away that was never added.
+  Cost: the triggers about double the raw cost of inserting a game row (200k rows:
+  4.9 s -> 9.7 s). PGN parsing dominates a real import, so it is a small share there.
+
+ONE-TIME UPGRADES — behind the app on a big library
+  games_added and the first player count run inline below 50,000 games and on a
+  background thread above it (Library._start_upgrades), so the first launch after an
+  update does not freeze while a 10M-row index builds. Until the count lands, the
+  player list falls back to the old scan.
 
 ===============================================================================
 2026-09-27: THE APP ITSELF WAS STILL SLOW

@@ -61,9 +61,15 @@
     });
   }
   const kindLabel=k=>(KINDS.find(([id])=>id===k)||[,'Games'])[1];
-  const modules = [['database','▤','Database'],['scouting','◎','Player lab'],['analysis','♙','Analysis board'],['repertoire','♧','Repertoire'],
-    ['masters','♜','Master games'],['imports','⇣','Online & imports'],['studies','▱','Study folders'],
-    ['books','▥','Books'],['openingbook','♜','Opening explorer'],['computer','♟','Play computer'],['training','◉','Blindfold training'],['tactics','♞','Tactics'],['settings','⚙','Settings']];
+  // [view, icon, title, sidebar group]. Every icon is different: two views sharing the
+  // rook made the eye stop on the wrong one.
+  const modules = [
+    ['database','▤','Database','Library'],['masters','♛','Master games','Library'],['studies','▱','Study folders','Library'],
+    ['books','▥','Books','Library'],['imports','⇣','Online & imports','Library'],
+    ['analysis','♙','Analysis board','Study'],['openingbook','♖','Opening explorer','Study'],['repertoire','♧','Repertoire','Study'],
+    ['scouting','◎','Player lab','Study'],
+    ['tactics','♞','Tactics','Train'],['training','◉','Blindfold training','Train'],['computer','♟','Play computer','Train'],
+    ['settings','⚙','Settings','']];
   let content, nav, crumb, board, preview, poll, liveTimer;
   let engineQueue=Promise.resolve();
   async function api(path, body, method) {
@@ -275,7 +281,13 @@
   function actionRow(primary, quiet, more) {
     return h('div.toolbar.action-row', actions(primary, quiet, more));
   }
-  function heading(kicker,title,description,actions) {return h('div.page-heading',[h('div',[h('div.eyebrow',{text:kicker}),h('h1',{text:title}),h('p',{text:description})]),h('div.toolbar',actions||[])]);}
+  // One compact row: the title, a line about the page, and the page's actions. The
+  // kicker used to sit above as its own line; on a laptop screen the heading alone
+  // took a sixth of the height, which is board and game list that could not be seen.
+  // It is kept as the row's tooltip. `description` may be text or a ready-made node.
+  function heading(kicker,title,description,actions) {
+    const about=description instanceof Node?description:h('p',{text:description||''});
+    return h('div.page-heading',{title:kicker||''},[h('div.page-title',[h('h1',{text:title}),about]),h('div.toolbar',actions||[])]);}
   function card(title,body,actions) {return h('section.card',[h('div.card-head',[h('h2',{text:title}),h('div.toolbar',actions||[])]),body]);}
   function empty(title,text,actions) {return h('div.empty',[h('h3',{text:title}),h('p',{text}),h('div.toolbar',{style:{justifyContent:'center'}},actions||[])]);}
   async function download(text,name,type) {if(window.pywebview?.api?.export_pgn){const result=await window.pywebview.api.export_pgn(text,name);if(result.saved)App.toast('PGN exported to '+result.path);return;}const url=URL.createObjectURL(new Blob([text],{type:type||'application/x-chess-pgn'}));const a=h('a',{href:url,download:name});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);}
@@ -294,6 +306,34 @@
       try{return new TextDecoder(encoding,{fatal:true}).decode(bytes);}catch(err){/* try the next one */}
     }
     return new TextDecoder('utf-8').decode(bytes);
+  }
+  // PGN files dropped anywhere on the window are imported, after asking which
+  // collection they belong in. Archives need the server to read them from disk, which a
+  // dropped file cannot offer, so those are pointed at the Imports page instead.
+  function enableDropImport(){
+    const overlay=h('div.drop-overlay',{hidden:true},[h('div',[h('strong',{text:'Drop PGN files to import'}),h('span',{text:'You will choose the collection next.'})])]);
+    document.body.append(overlay);
+    const carriesFiles=e=>[...(e.dataTransfer?.types||[])].includes('Files');
+    let depth=0;
+    window.addEventListener('dragenter',e=>{if(!carriesFiles(e))return;depth++;overlay.hidden=false;});
+    window.addEventListener('dragleave',e=>{if(!carriesFiles(e))return;depth=Math.max(0,depth-1);if(!depth)overlay.hidden=true;});
+    window.addEventListener('dragover',e=>{if(carriesFiles(e))e.preventDefault();});
+    window.addEventListener('drop',e=>{if(!carriesFiles(e))return;e.preventDefault();depth=0;overlay.hidden=true;
+      const all=[...e.dataTransfer.files],pgns=all.filter(f=>/\.pgn$/i.test(f.name));
+      if(!pgns.length){App.toast(all.length?'Only .pgn files can be dropped. For ZIP, GZ, BZ2 or ZST archives use Online & imports → Archives.':'Nothing to import',6000);return;}
+      if(state.view==='training')return;
+      modal('Import '+(pgns.length===1?pgns[0].name:pgns.length+' PGN files'),(body,close)=>{
+        const existing=h('datalist',{id:'drop-collections'},state.collections.filter(c=>(c.kind||'games')==='games').map(c=>h('option',{value:c.name})));
+        const name=h('input',{list:'drop-collections',value:pgns[0].name.replace(/\.[^.]*$/,'').trim()||'Imported games'});
+        const status=h('p.status-message');
+        const go_=button('Import',async()=>{if(!name.value.trim())throw new Error('Name the collection these games should go into.');
+          go_.disabled=true;status.textContent='Importing…';watchImport();const totals={added:0,duplicates:0,skipped:0};
+          try{for(const f of pgns){const result=await api('games',{pgn:await pgnText(f),collection:name.value.trim()});for(const k of Object.keys(totals))totals[k]+=result[k]||0;}}
+          finally{go_.disabled=false;}
+          close();App.toast(`Added ${totals.added} games · ${totals.duplicates} duplicates · ${totals.skipped} skipped`,5000);
+          await refreshMeta();if(state.view==='database'||state.view==='imports')await go(state.view);},'primary');
+        body.append(existing,field('Collection (new or existing)',name),h('p.muted',{text:pgns.map(f=>f.name).join(', ')}),status,h('div.dialog-actions',[button('Cancel',close),go_]));
+        setTimeout(()=>{name.focus();name.select();},0);});});
   }
   function modal(title,build) {
     const dialog=h('dialog.dialog-backdrop');
@@ -605,15 +645,19 @@
     }catch(err){if(ticket===state.route)content.replaceChildren(h('div.view-error',[h('h2',{text:'Could not open this view'}),h('p.error-message',{text:err.message}),button('Try again',()=>go(view))]));}
   }
   async function database() {
-    content.append(heading('Your chess, collected','Game database','A home for every game and every idea worth keeping.',[
+    // The library totals are one line under the title rather than four tiles: they are
+    // worth a glance, not a quarter of the screen above the games themselves.
+    const summary=h('p.library-summary');
+    content.append(heading('Your chess, collected','Game database',summary,[
       button('New study',()=>{if(state.dirty&&!confirm('Discard unsaved analysis?'))return;newGame();go('analysis');}),button('Name openings',async()=>{const r=await api('openings/classify',{});App.toast(r.checked?r.named+' of '+r.checked+' unnamed games identified':'Every game already names its opening',5000);if(r.named)await go('database');}),button('＋ Import games',()=>go('imports'),'primary')]));
-    const statGrid=h('div.stat-grid');content.append(statGrid);
-    // The tiles are counts of the whole library, not of the current filter, so they have
+    // These are counts of the whole library, not of the current filter, so they have
     // to be re-read whenever the library itself changes rather than on every table load.
     let stats={games:0};
     async function refreshStats(){const [fresh,reps]=await Promise.all([api('stats'),api('repertoires')]);stats=fresh;
-      statGrid.replaceChildren(...[[fresh.games,'Games in your library','Searchable, portable PGN'],[state.collections.length,'Collections','Organized your way'],[reps.repertoires.length,'Repertoires','Your opening preparation'],[state.folders.length,'Study folders','A place for your next idea']]
-        .map(([n,t,sub])=>h('div.card.metric',[h('small',{text:t}),h('strong',{text:Number(n).toLocaleString()}),h('span',{text:sub})])));}
+      const plural=(n,one,many)=>[h('strong',{text:Number(n).toLocaleString()}),' '+(n===1?one:many)];
+      const parts=[plural(fresh.games,'game','games'),plural(state.collections.length,'collection','collections'),
+        plural(reps.repertoires.length,'repertoire','repertoires'),plural(state.folders.length,'study folder','study folders')];
+      summary.replaceChildren(...parts.flatMap((p,i)=>i?[h('span.sep',{text:' · ','aria-hidden':'true'}),...p]:p));}
     await refreshStats();
     const q=h('input',{placeholder:'Search players, openings, events…',value:state.filters.q||'',type:'search','aria-label':'Search games'});
     // A large library matches names from the start, so the box says so instead of
@@ -640,27 +684,53 @@
       [button('Clear filters',()=>{state.filters={};state.offset=0;return go('database');},'quiet')],
       [['Index positions',()=>modal('Build the position index',(body,close)=>body.append(LibraryTools.indexControls(),button('Close',close)))],null,
        ['Delete matching games',()=>deleteMatching(async()=>{await refreshStats();await loadGames();}),'danger']])]);
-    const table=h('div.table-scroll',[h('table.games',[h('thead',[h('tr',['#','White','Elo W','Black','Elo B','Result','Moves','ECO / Opening','Tournament','Date','Round','Annotator','Notes','Collections','Added'].map(t=>h('th',{text:t})))]),rows])]);
+    // The core columns fit a laptop screen without scrolling sideways; the rest are a
+    // click away in Columns and the choice is remembered with the other preferences.
+    // The internal game number is not a column: it identified nothing a reader knows.
+    const columns=[
+      ['white','White',true,g=>player(g,'white')],
+      ['white_elo','Elo W',false,g=>g.white_elo||'—'],
+      ['black','Black',true,g=>player(g,'black')],
+      ['black_elo','Elo B',false,g=>g.black_elo||'—'],
+      ['result','Result',true,g=>g.result],
+      ['moves','Moves',true,g=>Math.ceil(g.ply_count/2)],
+      ['opening','ECO / Opening',true,g=>{const o=openingLabel(g);return [o.eco,o.name,g.variation].filter(Boolean).join(' · ');}],
+      ['event','Tournament',true,g=>[g.event,g.white_team&&g.black_team?g.white_team+' v '+g.black_team:''].filter(Boolean).join(' · ')||'—'],
+      ['date','Date',true,g=>g.date||'Unknown'],
+      ['round','Round',false,g=>g.round||'—'],
+      ['annotator','Annotator',false,g=>g.annotator||'—'],
+      ['notes','Notes',false,g=>g.has_annotations?'Annotated':''],
+      ['collections','Collections',true,g=>collectionCell(g)],
+      ['added','Added',false,g=>new Date(g.added_at*1000).toLocaleDateString()],
+      ['id','Game no.',false,g=>g.id]];
+    // The rating rides after the name, small, unless its own column is switched on:
+    // two separate Elo columns were what pushed the table past a laptop's width.
+    function player(g,side){const name=[g[side+'_title'],g[side]].filter(Boolean).join(' '),elo=g[side+'_elo'];
+      const inline=elo&&!shown().some(c=>c[0]===side+'_elo');
+      return h('td.col-'+side,{title:name+(elo?' ('+elo+')':'')},[h('div.clip',[name,...(inline?[h('span.elo',{text:' '+elo})]:[])])]);}
+    const shown=()=>{const chosen=state.prefs.gameColumns;return columns.filter(c=>Array.isArray(chosen)?chosen.includes(c[0]):c[2]);};
+    const head=h('tr');const drawHead=()=>head.replaceChildren(...shown().map(c=>h('th',{text:c[1]})));drawHead();
+    let lastGames=[];
+    const columnMenu=h('details.column-menu',[h('summary.btn',{text:'Columns'}),h('div.column-menu-list',columns.map(c=>{
+      const box=h('input',{type:'checkbox'});box.checked=shown().includes(c);
+      box.addEventListener('change',act(async()=>{const keep=new Set(shown().map(s=>s[0]));box.checked?keep.add(c[0]):keep.delete(c[0]);
+        state.prefs.gameColumns=columns.filter(x=>keep.has(x[0])).map(x=>x[0]);drawHead();drawRows(lastGames);await savePrefs();}));
+      return h('label',[box,' '+c[1]]);}))]);
+    filters.append(columnMenu);
+    const table=h('div.table-scroll',[h('table.games',[h('thead',[head]),rows])]);
     const list=h('section.card',[filters,searchNote,table,pager]);
     const aside=h('div.library-aside.section-stack');
     const previewBody=h('div.preview',[h('div.eyebrow',{text:'At the board'}),h('h3',{text:'Your next discovery'}),h('p.muted',{text:'Select a game to preview. Double-click to analyze.'})]);
     const holder=h('div.board-holder');previewBody.append(holder);preview=new Board(holder,{viewOnly:true,animationMs:0});preview.setPosition(new Chess());applyPrefs();
     const previewDetails=h('div');previewBody.append(previewDetails);aside.append(h('section.card',[previewBody]),h('section.note-card',[h('div.eyebrow',{text:'A connected workspace'}),h('h3',{text:'Follow the position.'}),h('p',{text:'Analyze a game, keep the critical line in your repertoire, and rehearse it without seeing the pieces.'}),button('Organize your studies',()=>go('studies'))]));
     content.append(h('div.library-grid',[list,aside]));let request=0;
+    function drawRows(games){rows.replaceChildren();const visible=shown();
+      games.forEach(g=>{const row=h('tr',{tabindex:0,ondblclick:act(()=>openGame(g.id)),onkeydown:act(e=>{if(e.key==='Enter')return openGame(g.id);}),onclick:()=>{rows.querySelectorAll('tr').forEach(r=>r.classList.remove('selected'));row.classList.add('selected');showPreview(g);}},
+        visible.map(c=>{const value=c[3](g);return value instanceof Node?value:h('td.col-'+c[0],{title:String(value)},[h('div.clip',{text:value})]);}));rows.append(row);});}
     async function loadGames(){const id=++request;const params=new URLSearchParams({kind:'games',...state.filters,limit:30,offset:state.offset});const data=await api('games?'+params);if(id!==request||state.view!=='database')return;
       searchNote.hidden=!(data.narrow_text&&(state.filters.q||'').trim());
-      rows.replaceChildren();
-      data.games.forEach(g=>{const opening=openingLabel(g);const row=h('tr',{tabindex:0,ondblclick:act(()=>openGame(g.id)),onkeydown:act(e=>{if(e.key==='Enter')return openGame(g.id);}),onclick:()=>{rows.querySelectorAll('tr').forEach(r=>r.classList.remove('selected'));row.classList.add('selected');showPreview(g);}},[
-        ...[g.id,
-            [g.white_title,g.white].filter(Boolean).join(' '),g.white_elo||'—',
-            [g.black_title,g.black].filter(Boolean).join(' '),g.black_elo||'—',
-            g.result,Math.ceil(g.ply_count/2),
-            [opening.eco,opening.name,g.variation].filter(Boolean).join(' · '),
-            [g.event,g.white_team&&g.black_team?g.white_team+' v '+g.black_team:''].filter(Boolean).join(' · ')||'—',
-            g.date||'Unknown',g.round||'—',g.annotator||'—',g.has_annotations?'Annotated':''
-           ].map(text=>h('td',{text})),collectionCell(g),
-           h('td',{text:new Date(g.added_at*1000).toLocaleDateString()})]);rows.append(row);});
-      if(!data.games.length)rows.append(h('tr',[h('td',{colspan:15},[empty('Make room for your chess',stats.games?'Nothing here matches. '+(kind.value?'This lists '+kindLabel(kind.value).toLowerCase()+' only — switch the content list to look elsewhere.':'Widen or clear the filters.'):'Import a PGN or bring in your online games to start your library.',[button('Import games',()=>go('imports'),'primary')])])]));
+      lastGames=data.games;drawRows(data.games);
+      if(!data.games.length)rows.append(h('tr',[h('td',{colspan:shown().length},[empty('Make room for your chess',stats.games?'Nothing here matches. '+(kind.value?'This lists '+kindLabel(kind.value).toLowerCase()+' only — switch the content list to look elsewhere.':'Widen or clear the filters.'):'Import a PGN or bring in your online games to start your library.',[button('Import games',()=>go('imports'),'primary')])])]));
       count.textContent=data.total?`${state.offset+1}–${Math.min(state.offset+30,data.total)} of ${data.total.toLocaleString()} games`:'0 games';
       const prev=button('← Previous',()=>{state.offset=Math.max(0,state.offset-30);return loadGames();});prev.disabled=state.offset===0;
       const next=button('Next →',()=>{state.offset+=30;return loadGames();});next.disabled=state.offset+30>=data.total;
@@ -1886,12 +1956,17 @@
       analyzeFen});
     const initial=location.hash;const originalGo=go; // App boots first so the original trainer stays intact.
     const root=document.getElementById('workspace');nav=h('nav.module-nav',{'aria-label':'Workspace'});
-    modules.forEach(([id,icon,title])=>{const b=h('button',{onclick:()=>{if(state.analysisCleanup){state.analysisCleanup();state.analysisCleanup=null;}go(id);}},[h('span',{'aria-hidden':true,text:icon}),title]);b.dataset.view=id;nav.append(b);});
+    // Grouped by what the reader is doing — keeping games, studying them, training —
+    // rather than one list of thirteen. Settings sits apart at the end.
+    for(const group of ['Library','Study','Train','']){
+      const section=h('div.nav-group'+(group?'':'.nav-group-end'),group?[h('div.nav-label',{text:group})]:[]);
+      modules.filter(m=>m[3]===group).forEach(([id,icon,title])=>{const b=h('button',{onclick:()=>{if(state.analysisCleanup){state.analysisCleanup();state.analysisCleanup=null;}go(id);}},[h('span',{'aria-hidden':true,text:icon}),title]);b.dataset.view=id;section.append(b);});
+      nav.append(section);}
     // The same masthead the trainer has always had, so every section is branded the
     // same way instead of one reading "Workspace / Database" and another "Caissa".
     crumb=h('span.tag',{text:'Database'});content=h('div.desk-body');root.append(h('aside.sidebar',[
       h('div.caissa-brand',[h('img',{src:'assets/caissa-128.png',alt:'Caissa, muse of chess'}),h('div',[h('strong',{text:'Caissa'}),h('small',{text:'THE CHESS STUDY'})])]),
-      h('div',[h('div.nav-label',{text:'Workspace'}),nav]),h('div.sidebar-foot',[h('img',{src:'assets/caissa-128.png',alt:'Caissa',width:48,height:48}),h('b',{text:'Your chess. Your library.'}),h('span',{text:'Local files · portable PGN'})])]),
+      nav,h('div.sidebar-foot',[h('img',{src:'assets/caissa-128.png',alt:'Caissa',width:48,height:48}),h('b',{text:'Your chess. Your library.'}),h('span',{text:'Local files · portable PGN'})])]),
       h('div.desk',[h('header.desk-top',[
         h('div.brand',[h('img.brand-mark',{src:'assets/caissa-128.png',alt:'',width:28,height:28}),
           h('span.logo',{text:'Caissa'}),crumb]),
@@ -1901,7 +1976,7 @@
       if(state.boards.length){stashBoard();state.prefs.analysisLayout=state.boards[0].layout;
         fetch('/api/settings/appearance',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({value:JSON.stringify(state.prefs)}),keepalive:true}).catch(()=>{});}
       if(state.dirty||state.boards.some(b=>b.dirty)){e.preventDefault();e.returnValue='';}});
-    watchImport();
+    watchImport();enableDropImport();
     JobProgress.watch('index');
     window.addEventListener('caissa-task-complete',()=>refreshMeta().catch(()=>{}));
     await go(initial.startsWith('#workspace/')?initial.split('/')[1]:'database');

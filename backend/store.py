@@ -155,6 +155,113 @@ CREATE TRIGGER IF NOT EXISTS count_collection_delete AFTER DELETE ON collections
   DELETE FROM collection_counts WHERE collection_id = OLD.id;
 END;
 
+-- Who plays most often, for the explorer's player picker. Answering it with GROUP BY
+-- over white UNION ALL black reads every game twice, every time the explorer opens.
+-- player_totals counts the whole library (owned games only, so nothing twice);
+-- player_counts counts each collection, links included. Triggers keep both exact;
+-- rows that fall to zero are left in place and filtered out on reading. Nameless and
+-- '?' players are never counted, as the picker never shows them.
+CREATE TABLE IF NOT EXISTS player_totals (
+  name TEXT PRIMARY KEY,
+  games INTEGER NOT NULL
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS player_totals_top ON player_totals(games DESC, name);
+CREATE TABLE IF NOT EXISTS player_counts (
+  collection_id INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  games INTEGER NOT NULL,
+  PRIMARY KEY (collection_id, name)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS player_counts_top ON player_counts(collection_id, games DESC, name);
+CREATE TRIGGER IF NOT EXISTS players_game_insert AFTER INSERT ON games BEGIN
+  INSERT INTO player_totals (name, games) SELECT NEW.white, 1
+    WHERE NEW.white IS NOT NULL AND NEW.white NOT IN ('', '?')
+    ON CONFLICT(name) DO UPDATE SET games = games + 1;
+  INSERT INTO player_totals (name, games) SELECT NEW.black, 1
+    WHERE NEW.black IS NOT NULL AND NEW.black NOT IN ('', '?')
+    ON CONFLICT(name) DO UPDATE SET games = games + 1;
+  INSERT INTO player_counts (collection_id, name, games) SELECT NEW.collection_id, NEW.white, 1
+    WHERE NEW.white IS NOT NULL AND NEW.white NOT IN ('', '?')
+    ON CONFLICT(collection_id, name) DO UPDATE SET games = games + 1;
+  INSERT INTO player_counts (collection_id, name, games) SELECT NEW.collection_id, NEW.black, 1
+    WHERE NEW.black IS NOT NULL AND NEW.black NOT IN ('', '?')
+    ON CONFLICT(collection_id, name) DO UPDATE SET games = games + 1;
+END;
+-- BEFORE, not AFTER: the game's links are removed by cascade once the row is gone, and
+-- a trigger on game_collections can no longer read the names off a deleted game. So
+-- the game takes its own links' counts down here, while it can still see them, and the
+-- link trigger below stands aside when its game is already gone.
+CREATE TRIGGER IF NOT EXISTS players_game_delete BEFORE DELETE ON games BEGIN
+  UPDATE player_totals SET games = games - 1 WHERE name = OLD.white;
+  UPDATE player_totals SET games = games - 1 WHERE name = OLD.black;
+  UPDATE player_counts SET games = games - 1 WHERE name = OLD.white AND collection_id = OLD.collection_id;
+  UPDATE player_counts SET games = games - 1 WHERE name = OLD.black AND collection_id = OLD.collection_id;
+  UPDATE player_counts SET games = games - 1 WHERE name = OLD.white AND collection_id IN
+    (SELECT collection_id FROM game_collections WHERE game_id = OLD.id);
+  UPDATE player_counts SET games = games - 1 WHERE name = OLD.black AND collection_id IN
+    (SELECT collection_id FROM game_collections WHERE game_id = OLD.id);
+END;
+-- Ownership and each link are counted separately, as the one-time count does. A game
+-- moved onto a shelf it was already linked to is counted there twice until the link
+-- goes, which delete_collection's rescue does next; merging them here instead would
+-- make that link's removal take one away that was never added.
+CREATE TRIGGER IF NOT EXISTS players_owner_update AFTER UPDATE OF white, black, collection_id ON games
+  WHEN OLD.white IS NOT NEW.white OR OLD.black IS NOT NEW.black
+    OR OLD.collection_id IS NOT NEW.collection_id BEGIN
+  UPDATE player_totals SET games = games - 1 WHERE name = OLD.white;
+  UPDATE player_totals SET games = games - 1 WHERE name = OLD.black;
+  INSERT INTO player_totals (name, games) SELECT NEW.white, 1
+    WHERE NEW.white IS NOT NULL AND NEW.white NOT IN ('', '?')
+    ON CONFLICT(name) DO UPDATE SET games = games + 1;
+  INSERT INTO player_totals (name, games) SELECT NEW.black, 1
+    WHERE NEW.black IS NOT NULL AND NEW.black NOT IN ('', '?')
+    ON CONFLICT(name) DO UPDATE SET games = games + 1;
+  UPDATE player_counts SET games = games - 1 WHERE name = OLD.white AND collection_id = OLD.collection_id;
+  UPDATE player_counts SET games = games - 1 WHERE name = OLD.black AND collection_id = OLD.collection_id;
+  INSERT INTO player_counts (collection_id, name, games) SELECT NEW.collection_id, NEW.white, 1
+    WHERE NEW.white IS NOT NULL AND NEW.white NOT IN ('', '?')
+    ON CONFLICT(collection_id, name) DO UPDATE SET games = games + 1;
+  INSERT INTO player_counts (collection_id, name, games) SELECT NEW.collection_id, NEW.black, 1
+    WHERE NEW.black IS NOT NULL AND NEW.black NOT IN ('', '?')
+    ON CONFLICT(collection_id, name) DO UPDATE SET games = games + 1;
+END;
+-- A rename changes who the game's links count, too; a move alone leaves them as they were.
+CREATE TRIGGER IF NOT EXISTS players_name_update AFTER UPDATE OF white, black ON games
+  WHEN OLD.white IS NOT NEW.white OR OLD.black IS NOT NEW.black BEGIN
+  UPDATE player_counts SET games = games - 1 WHERE name = OLD.white AND collection_id IN
+    (SELECT collection_id FROM game_collections WHERE game_id = OLD.id);
+  UPDATE player_counts SET games = games - 1 WHERE name = OLD.black AND collection_id IN
+    (SELECT collection_id FROM game_collections WHERE game_id = OLD.id);
+  INSERT INTO player_counts (collection_id, name, games)
+    SELECT collection_id, NEW.white, 1 FROM game_collections
+    WHERE game_id = NEW.id AND NEW.white IS NOT NULL AND NEW.white NOT IN ('', '?')
+    ON CONFLICT(collection_id, name) DO UPDATE SET games = games + 1;
+  INSERT INTO player_counts (collection_id, name, games)
+    SELECT collection_id, NEW.black, 1 FROM game_collections
+    WHERE game_id = NEW.id AND NEW.black IS NOT NULL AND NEW.black NOT IN ('', '?')
+    ON CONFLICT(collection_id, name) DO UPDATE SET games = games + 1;
+END;
+CREATE TRIGGER IF NOT EXISTS players_link_insert AFTER INSERT ON game_collections BEGIN
+  INSERT INTO player_counts (collection_id, name, games)
+    SELECT NEW.collection_id, g.white, 1 FROM games g
+    WHERE g.id = NEW.game_id AND g.white IS NOT NULL AND g.white NOT IN ('', '?')
+    ON CONFLICT(collection_id, name) DO UPDATE SET games = games + 1;
+  INSERT INTO player_counts (collection_id, name, games)
+    SELECT NEW.collection_id, g.black, 1 FROM games g
+    WHERE g.id = NEW.game_id AND g.black IS NOT NULL AND g.black NOT IN ('', '?')
+    ON CONFLICT(collection_id, name) DO UPDATE SET games = games + 1;
+END;
+CREATE TRIGGER IF NOT EXISTS players_link_delete AFTER DELETE ON game_collections
+  WHEN EXISTS (SELECT 1 FROM games WHERE id = OLD.game_id) BEGIN
+  UPDATE player_counts SET games = games - 1 WHERE collection_id = OLD.collection_id
+    AND name = (SELECT white FROM games WHERE id = OLD.game_id);
+  UPDATE player_counts SET games = games - 1 WHERE collection_id = OLD.collection_id
+    AND name = (SELECT black FROM games WHERE id = OLD.game_id);
+END;
+CREATE TRIGGER IF NOT EXISTS players_collection_delete AFTER DELETE ON collections BEGIN
+  DELETE FROM player_counts WHERE collection_id = OLD.id;
+END;
+
 CREATE TABLE IF NOT EXISTS explorer_cache (
   fen TEXT PRIMARY KEY,
   db TEXT NOT NULL,
@@ -251,6 +358,98 @@ class Library:
                     SELECT collection_id, COUNT(*) FROM game_collections WHERE true GROUP BY collection_id
                     ON CONFLICT(collection_id) DO UPDATE SET linked = excluded.linked''')
                 conn.execute("INSERT OR REPLACE INTO settings VALUES ('backfill:collection_counts','1')")
+        self._start_upgrades()
+
+    # Below this many games a one-time upgrade is milliseconds and runs as the library
+    # opens. Above it, it is a full pass over a big file and runs behind the app, so the
+    # first launch after an update does not sit frozen while an index builds.
+    UPGRADE_INLINE = 50000
+
+    def _pending_upgrades(self, conn):
+        pending = []
+        if not conn.execute("SELECT 1 FROM sqlite_master WHERE name='games_added'").fetchone():
+            pending.append('games_added')
+        if not conn.execute("SELECT 1 FROM settings WHERE key='backfill:player_counts'").fetchone():
+            pending.append('player_counts')
+        return pending
+
+    def _start_upgrades(self):
+        conn = self.connect()
+        if not self._pending_upgrades(conn):
+            return
+        if self.game_count() <= self.UPGRADE_INLINE:
+            self.run_upgrades()
+            return
+        thread = threading.Thread(target=self._upgrade_in_background, daemon=True)
+        self._upgrade_thread = thread
+        thread.start()
+
+    def _upgrade_in_background(self):
+        try:
+            self.run_upgrades()
+        except Exception:                 # an upgrade is a speed-up; the old paths still work
+            pass
+        finally:
+            self.close()
+
+    def run_upgrades(self):
+        """One-time work a library written by an older Caissa needs. Safe to repeat."""
+        conn = self.connect()
+        for name in self._pending_upgrades(conn):
+            with self._write_lock, conn:
+                if name == 'games_added':
+                    # "Recently added" sorted every row in the library to show thirty.
+                    conn.execute('CREATE INDEX IF NOT EXISTS games_added ON games(added_at, id)')
+                elif name == 'player_counts':
+                    # The triggers keep these exact from here on; this is the one count
+                    # of everything that was written before they existed. One transaction,
+                    # so no write can land between the clear and the refill.
+                    named = "name IS NOT NULL AND name NOT IN ('', '?')"
+                    conn.execute('DELETE FROM player_totals')
+                    conn.execute('INSERT INTO player_totals (name, games) SELECT name, COUNT(*) FROM ('
+                                 'SELECT white AS name FROM games UNION ALL SELECT black FROM games) '
+                                 'WHERE ' + named + ' GROUP BY name')
+                    conn.execute('DELETE FROM player_counts')
+                    conn.execute('INSERT INTO player_counts (collection_id, name, games) '
+                                 'SELECT collection_id, name, COUNT(*) FROM ('
+                                 'SELECT collection_id, white AS name FROM games '
+                                 'UNION ALL SELECT collection_id, black FROM games '
+                                 'UNION ALL SELECT l.collection_id, g.white FROM game_collections l '
+                                 '  JOIN games g ON g.id = l.game_id '
+                                 'UNION ALL SELECT l.collection_id, g.black FROM game_collections l '
+                                 '  JOIN games g ON g.id = l.game_id) '
+                                 'WHERE ' + named + ' GROUP BY collection_id, name')
+                    conn.execute("INSERT OR REPLACE INTO settings VALUES ('backfill:player_counts','1')")
+
+    def players(self, collection=None, limit=40):
+        """Who appears most often, in one collection or the whole library."""
+        conn = self.connect()
+        limit = max(1, int(limit))
+        if conn.execute("SELECT 1 FROM settings WHERE key='backfill:player_counts'").fetchone():
+            if collection:
+                rows = conn.execute('SELECT name, games FROM player_counts WHERE collection_id = ? '
+                                    'AND games > 0 ORDER BY games DESC, name LIMIT ?',
+                                    (int(collection), limit))
+            else:
+                rows = conn.execute('SELECT name, games FROM player_totals WHERE games > 0 '
+                                    'ORDER BY games DESC, name LIMIT ?', (limit,))
+            return [dict(r) for r in rows]
+        # Still being counted for the first time (a big library, in the background).
+        # The scan gives the same answer, only slower.
+        clauses, params = [], []
+        if collection:
+            clauses.append("(collection_id = ? OR id IN "
+                           "(SELECT game_id FROM game_collections WHERE collection_id = ?))")
+            params.extend([int(collection), int(collection)])
+        where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+        rows = conn.execute(
+            "SELECT name, COUNT(*) AS games FROM ("
+            "  SELECT white AS name FROM games" + where +
+            "  UNION ALL SELECT black AS name FROM games" + where +
+            ") WHERE name IS NOT NULL AND name <> '' AND name <> '?' "
+            "GROUP BY name ORDER BY games DESC, name LIMIT ?",
+            params + params + [limit]).fetchall()
+        return [dict(r) for r in rows]
 
     def _backfill_once(self, conn, name, finder, apply):
         """Run a one-time repair over old rows, and remember that it ran.
@@ -356,22 +555,47 @@ class Library:
                ORDER BY c.name"""
         ).fetchall()
         result = [dict(r) for r in rows]
-        db = self.connect()
-        if db.execute("SELECT 1 FROM sqlite_master WHERE name='positions'").fetchone():
-            # Driven from positions, which holds the games that ARE indexed, rather than
-            # from games, which holds every game there is. Asking "is this one indexed?"
-            # of ten million games is ten million probes; asking the index what it holds
-            # is one pass over the few thousand rows that exist.
-            counts = dict(db.execute('''SELECT collection_id, COUNT(*) FROM (
-                SELECT g.collection_id AS collection_id, g.id AS game_id
-                FROM (SELECT DISTINCT game_id FROM positions) p JOIN games g ON g.id = p.game_id
-                UNION
-                SELECT l.collection_id, l.game_id FROM game_collections l
-                WHERE l.game_id IN (SELECT game_id FROM positions)
-            ) GROUP BY collection_id'''))
+        summary = self._indexed_summary()
+        if summary is not None:
+            counts = summary[1]
             for item in result:
                 item['indexed_games'] = counts.get(item['id'], 0)
         return result
+
+    def indexed_total(self):
+        """How many games have a position index, across the whole library."""
+        summary = self._indexed_summary()
+        return summary[0] if summary else 0
+
+    def _indexed_summary(self):
+        """(total indexed games, {collection_id: indexed games}), or None without an index.
+
+        Every page change asks for these, and counting them means visiting every indexed
+        game. They only change when indexing runs or an indexed game changes shelves, and
+        triggers record exactly that in index_version, so the counts are worked out once
+        per change and served from memory in between.
+        """
+        db = self.connect()
+        try:
+            version = db.execute('SELECT v FROM index_version').fetchone()
+        except sqlite3.OperationalError:
+            return None                    # no Study on this library: nothing is indexed
+        version = version[0] if version else 0
+        cached = getattr(self, '_indexed_cache', None)
+        if cached and cached[0] == version:
+            return cached[1]
+        # The version is read before the counts: a write landing in between leaves the
+        # cache one step behind, which the next call notices, never one step ahead.
+        total = db.execute('SELECT COUNT(*) FROM indexed_games').fetchone()[0]
+        counts = dict(db.execute('''SELECT collection_id, COUNT(*) FROM (
+            SELECT g.collection_id AS collection_id, g.id AS game_id
+            FROM indexed_games i JOIN games g ON g.id = i.game_id
+            UNION
+            SELECT l.collection_id, l.game_id FROM game_collections l
+            JOIN indexed_games i ON i.game_id = l.game_id
+        ) GROUP BY collection_id'''))
+        self._indexed_cache = (version, (total, counts))
+        return total, counts
 
     def collection(self, ident):
         conn = self.connect()
@@ -583,14 +807,19 @@ class Library:
 
         with self._write_lock:
             conn = self.connect()
+            # Only this batch's own games live here; the library is asked through its
+            # indexes, one game at a time. Loading every source_id in the library into
+            # a set cost a full scan per call, and importers call this once per hundred
+            # games, so a big import into a big library went quadratic.
             known = set()
-            if skip_duplicates:
-                known = {
-                    r[0]
-                    for r in conn.execute(
-                        "SELECT source_id FROM games WHERE source_id IS NOT NULL"
-                    ).fetchall()
-                }
+
+            def existing_game(signature, source_id):
+                row = conn.execute('SELECT id, collection_id FROM games WHERE signature=? LIMIT 1',
+                                   (signature,)).fetchone()
+                if row is None and source_id:
+                    row = conn.execute('SELECT id, collection_id FROM games WHERE source_id=?',
+                                       (source_id,)).fetchone()
+                return row
 
             report = getattr(self, "on_progress", None)
             with open(path, "a", encoding="utf-8", newline="\n") as handle:
@@ -606,14 +835,11 @@ class Library:
                         skipped += 1
                         continue
                     signature = self.signature(text)
-                    if skip_duplicates and ((meta["source_id"] and meta["source_id"] in known) or
-                        signature in known or conn.execute('SELECT 1 FROM games WHERE signature=? LIMIT 1', (signature,)).fetchone()):
+                    in_batch = (meta["source_id"] and meta["source_id"] in known) or signature in known
+                    existing = existing_game(signature, meta["source_id"]) if skip_duplicates and not in_batch else None
+                    if skip_duplicates and (in_batch or existing):
                         # The same game arriving for a second collection is not noise:
                         # it belongs on both shelves, so link it rather than drop it.
-                        existing = conn.execute(
-                            'SELECT id, collection_id FROM games WHERE signature=? '
-                            'OR (source_id IS NOT NULL AND source_id=?) LIMIT 1',
-                            (signature, meta["source_id"])).fetchone()
                         if existing and existing["collection_id"] != info["id"]:
                             if conn.execute(
                                 'INSERT OR IGNORE INTO game_collections VALUES (?,?,?)',
