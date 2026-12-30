@@ -78,6 +78,22 @@ still unsaved asks for confirmation.
 **Browse lines** lists everything in the repertoire, with the option to study a line on
 the analysis board instead of drilling it, or to drill that single line.
 
+## Gaps
+
+**Gaps in your repertoire** lists replies that no line of yours answers. Replies you have met in your
+own games come first, with how often and how you scored. Common ones from the bundled opening book
+follow, even if you have not met them yet.
+
+- **Open on the board** puts the position on the analysis board. Find your answer, then choose **Add to
+  repertoire**: the repertoire with the gap is already selected.
+- A reply counts as answered if any repertoire of the same colour covers it, or if it only reaches a
+  position you have prepared by another move order.
+- The end of a line is listed only after three of your games have gone past it.
+- **Not worth a line** sets a gap aside. You can bring those back from the bottom of the card.
+
+Only games in the opening tree are counted, under [the names you said are yours](home.md#which-player-are-you).
+The card says when some are missing and adds them. Lines that start from a set-up position are left out.
+
 ## Renaming, changing side and removing lines
 
 The ⋯ in a card's corner holds everything that is not drilling or reading:

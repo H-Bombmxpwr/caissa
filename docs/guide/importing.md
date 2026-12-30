@@ -62,8 +62,8 @@ For completeness, the things ChessBase does that this does not:
 
 ## Archives, folders and URLs
 
-**Archives, folders & URLs** streams `.pgn`, `.zip`, `.gz`, `.bz2` and — with the
-optional `zstandard` package — `.zst`, from a local path or an HTTPS URL. A folder is
+**Archives, folders & URLs** streams `.pgn`, `.zip`, `.gz`, `.bz2` and
+`.zst`, from a local path or an HTTPS URL. A folder is
 scanned recursively. Nothing is extracted to disk: archives are read as streams, so a
 multi-gigabyte dump does not need a multi-gigabyte temporary file.
 
@@ -83,8 +83,8 @@ games**. See [A reference base](reference-base.md).
 ## Your online games
 
 **Your online games** imports from lichess or chess.com by username. A lichess token is
-optional here but makes rate limits kinder, and if you have connected your account in
-Settings the stored token is used automatically. **Import every game on the account**
+optional, and Caissa offers to add one before it downloads because it makes your own games arrive
+faster. Once your account is connected, the stored token is used automatically. **Import every game on the account**
 works for both services; without it, set a maximum. Lichess exports arrive with their
 clock times and stored evaluations, which is what the Player Lab reads to find time
 trouble and costly moves.
@@ -96,9 +96,10 @@ tabs while they run. When the total is known, the card shows a filling bar,
 games processed, and a percentage. Fetching an online export may take time
 before a game count is available.
 
-For streamed downloads whose total is unknown, the card shows a cumulative
-processed-game count and explains that games are still arriving. It does not
-show a bouncing bar or estimate a percentage. Counts continue across batches
+A whole account shows its size, a percentage and about how long is left. chess.com
+accounts count months instead. When the total is unknown, such as a sync that fetches only
+new games, the bar moves without a percentage and the card shows the games so far. An import
+that is waiting for another one says so. Counts continue across batches
 instead of restarting with each batch.
 
 Completion shows a full bar and the numbers added, duplicated, and skipped.
@@ -108,35 +109,13 @@ an import; use import history for that.
 
 ## lichess studies
 
-**lichess studies** imports whole studies, including private and unlisted ones once your
-account is connected. See [Your lichess account](lichess.md).
+**My lichess studies** brings in every study on your account, private and unlisted ones
+included, once it is connected. See [Your lichess account](lichess.md).
 
 ## Master games
 
-The **Master games** module points at free collections — The Week in Chess by issue
-number, and PGN Mentor's player and tournament files — and imports them the same way.
-
-PGN Mentor publishes **one archive per player**, so "import Morozevich" always means his
-entire career, not the part you searched for. That archive is kept as `Masters / <player>`.
-What you searched for — an opening or ECO range, a colour, an outcome, a span of years —
-is then saved as a collection of its own, named for the search:
-
-```
-Masters / Morozevich                                  every game in the archive
-Masters / Morozevich / King's Indian Defense 1996–2012  just the ones you asked for
-```
-
-The second collection holds *links*, not copies: each game still lives in the archive and
-is simply shelved in both places, so the same player can carry as many opening collections
-as you care to look up without the library storing anything twice. Searching the same
-player again for a different opening adds another shelf beside the first.
-
-If a search matches nothing in the archive, no shelf is made and the whole archive is
-shown instead, with a message saying so.
-
-**Year from** and **Year through** narrow by the game's date and, when set, become part of
-the collection's name — so the same opening over two different periods stays two
-collections rather than one.
+To download one player's games in one opening, use [Master games](master-games.md). The same page imports
+The Week in Chess by issue number.
 
 ## Naming openings
 

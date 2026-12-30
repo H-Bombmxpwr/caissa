@@ -53,51 +53,54 @@ with tempfile.TemporaryDirectory(prefix='caissa-collections-') as data:
             game=page.evaluate("()=>Caissa.api('games?collection=Annotated tournament games')")['games'][0]
             assert 'annotated-tournament-games' in game['path'],game['path']
 
-            # ---- the master search keeps what it searched for ----
-            page.evaluate("""async(pgns)=>{
-              await Caissa.api('games',{pgn:pgns.join('\\n\\n'),collection:'Masters / Morozevich'});
-              await Caissa.go('masters');
-            }""",[KID,SICILIAN,OLD_KID])
-            page.get_by_label('Player surname',exact=True).fill('Morozevich')
-            page.get_by_label('ECO from',exact=True).fill('E60')
-            page.get_by_label('ECO through',exact=True).fill('E99')
-            page.get_by_label('Year from',exact=True).fill('1996')
-            page.get_by_label('Year through',exact=True).fill('2012')
-            page.get_by_label('Opening name',exact=True).fill("King's Indian Defense")
-            # PGN Mentor and the archive download are the only parts that need the network.
-            page.route('**/api/masters/catalog*',lambda route:route.fulfill(status=200,
-                content_type='application/json',
-                body=json.dumps({'players':[{'name':'Morozevich','url':'https://example.invalid/M.zip'}]})))
-            page.route('**/api/import/source',lambda route:route.fulfill(status=200,
-                content_type='application/json',body=json.dumps({'added':0,'duplicates':3})))
-            page.get_by_role('button',name='Find collections',exact=True).click()
-            page.get_by_role('button',name='Import & find matching games',exact=True).click()
-            shelf="Masters / Morozevich / King's Indian Defense 1996–2012"
-            page.get_by_text(shelf,exact=False).first.wait_for()
-            shelved=page.evaluate("(name)=>Caissa.api('games?collection='+name)",shelf)
+            # ---- a master search keeps what it asked for ----
+            fetched=[]
+            def mentor(url,*_args,**_kw):
+                fetched.append(url)
+                if url.endswith('.html'):
+                    return b'<a href="players/Morozevich.zip">Morozevich.pgn</a></td><td>Alexander Morozevich, 3 games</td>'
+                return '\n\n'.join([KID,SICILIAN,OLD_KID]).encode()
+            server.api.masters.get=mentor
+            def fetch(opening,since='',until=''):
+                page.evaluate("()=>Caissa.go('masters')")
+                page.get_by_label('Player',exact=True).fill('Morozevich')
+                page.get_by_label('Opening',exact=True).fill(opening)
+                page.get_by_label('From year',exact=True).fill(since)
+                page.get_by_label('To year',exact=True).fill(until)
+                page.keyboard.press('Escape')
+                page.get_by_role('button',name='Get games',exact=True).click()
+            fetch("King's Indian Defense",'1996','2012')
+            page.get_by_role('heading',name='1 game by Alexander Morozevich',exact=True).wait_for()
+            shelf="Masters / Alexander Morozevich / King's Indian Defense 1996–2012"
+            shelved=page.evaluate("(name)=>Caissa.api('games?'+new URLSearchParams({collection:name}))",shelf)
             assert shelved['total']==1,shelved
             assert shelved['games'][0]['date'].startswith('1999'),shelved['games'][0]['date']
-            # The archive keeps all three: the shelf holds links, not copies.
-            assert page.evaluate("()=>Caissa.api('games?collection=Masters / Morozevich')")['total']==3
-            # The database view lands on the shelf that was just built.
-            shelf_id=page.evaluate("(name)=>Caissa.state.collections.find(c=>c.name===name).id",shelf)
-            assert page.evaluate('()=>Caissa.state.filters')=={'collection':str(shelf_id)}
+            # A wider search is a shelf of its own. The game in both is linked, not copied,
+            # and the archive already downloaded is read again rather than fetched again.
+            fetch("King's Indian Defense")
+            page.get_by_role('heading',name='2 games by Alexander Morozevich',exact=True).wait_for()
+            assert sum(not u.endswith('.html') for u in fetched)==1,fetched
+            assert page.evaluate("()=>Caissa.api('games?q=Morozevich')")['total']==2
+            page.get_by_role('button',name='Browse games',exact=True).first.click()
+            page.wait_for_function("()=>document.querySelector('.desk-body')?.dataset.view==='database'")
+            wide=page.evaluate("()=>Caissa.state.collections.find(c=>c.name.endsWith(\"King's Indian Defense\")).id")
+            assert page.evaluate('()=>Caissa.state.filters')=={'collection':str(wide)}
+            page.locator('table.games tbody tr:not(.loading)').nth(1).wait_for()
             page.screenshot(path=str(ROOT/'tmp'/'masters-shelf.png'))
 
             # ---- a connected lichess account is not asked for a token again ----
             page.evaluate("()=>Caissa.go('imports')")
-            expect(page.get_by_label('lichess token',exact=True)).to_be_visible()
+            expect(page.locator('.account-note')).to_contain_text('Not connected to lichess')
             page.evaluate("""()=>{
               CaissaAccount.set({connected:true,username:'ExampleUser',scopes:['study:read']});
             }""")
-            expect(page.get_by_label('lichess token',exact=True)).to_be_hidden()
             expect(page.locator('.account-note')).to_contain_text('importing as ExampleUser')
             page.get_by_label('Service',exact=True).select_option('chesscom')
-            expect(page.get_by_label('lichess token',exact=True)).to_be_visible()
+            expect(page.locator('.account-note')).to_be_hidden()
             page.get_by_label('Service',exact=True).select_option('lichess')
-            expect(page.get_by_label('lichess token',exact=True)).to_be_hidden()
+            expect(page.locator('.account-note')).to_contain_text('importing as ExampleUser')
             page.evaluate("()=>CaissaAccount.set({connected:false})")
-            expect(page.get_by_label('lichess token',exact=True)).to_be_visible()
+            expect(page.locator('.account-note')).to_contain_text('Not connected to lichess')
 
             assert not errors,errors
             browser.close()

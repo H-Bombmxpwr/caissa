@@ -85,6 +85,10 @@
           const expected=1/(1+Math.pow(10,(difficulty-rating.value)/400));
           rating.value=Math.round(Math.max(100,Math.min(3000,rating.value+24*(success/attempts-expected))));
           rating.attempts+=attempts;
+          // Counted towards the day in one go, not a request per answer.
+          App.pendingBlindfold=(App.pendingBlindfold||0)+attempts;clearTimeout(App.blindfoldTimer);
+          App.blindfoldTimer=setTimeout(function(){const count=App.pendingBlindfold;App.pendingBlindfold=0;
+            fetch('/api/me/did',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'blindfold',count:count})}).catch(function(){});},1500);
           const badge=document.getElementById('visualization-rating');
           if(badge)badge.textContent='Visualization practice rating: '+rating.value+' · '+rating.attempts+' attempts (experimental)';
         }

@@ -12,7 +12,9 @@ On Railway, PORT is provided and DATA_DIR should point at a mounted volume
 
 import json
 import os
+import shutil
 import sys
+import tempfile
 import traceback
 import urllib.parse
 from functools import partial
@@ -32,12 +34,23 @@ MAX_BODY = 256 * 1024 * 1024                   # PGN pastes can be large
 NO_CACHE = {".html", ".json", ".pgn", ".js", ".css"}
 LONG_CACHE_SECONDS = 60 * 60 * 24 * 7
 
+from backend import backup
+try:
+    backup.apply_pending(DATA_DIR)              # a restore waits for a launch, when nothing is open
+    restore_error = None
+except backup.NotRestored as err:               # put back as it was; say so rather than not starting
+    restore_error = str(err)
 api = Api(DATA_DIR)
+api.backups.state["error"] = restore_error
 import atexit
 atexit.register(api.engine.stop)
 atexit.register(api.opponent.stop)
 atexit.register(api.live.stop)
 atexit.register(api.autoimport.stop)
+atexit.register(api.sync.stop)
+atexit.register(api.puzzles.stop)
+atexit.register(api.mine.stop)
+atexit.register(api.study_sync.stop)
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -108,6 +121,8 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         if __import__('re').fullmatch(r'/api/books/\d+/file(?:\?.*)?',self.path):
             return self._serve_pdf()
+        if self.path.startswith("/api/backup/file/"):
+            return self._serve_backup()
         if self.path.startswith("/api/"):
             return self._serve_api("GET")
         return super().do_GET()
@@ -120,6 +135,8 @@ class Handler(SimpleHTTPRequestHandler):
         return super().do_HEAD()
 
     def do_POST(self):
+        if self.path == "/api/backup/upload":
+            return self._receive_backup()
         return self._serve_api("POST")
 
     def do_PUT(self):
@@ -127,6 +144,54 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_DELETE(self):
         return self._serve_api("DELETE")
+
+    # ---------- backups: too large to hold in memory ----------
+
+    def _serve_backup(self):
+        try:
+            path = api.backups.path(urllib.parse.unquote(self.path.rsplit("/", 1)[1]))
+            with open(path, "rb") as handle:
+                self.send_response(200)
+                self.send_header("Content-Type", "application/zip")
+                self.send_header("Content-Length", str(os.fstat(handle.fileno()).st_size))
+                self.send_header("Content-Disposition", 'attachment; filename="%s"' % os.path.basename(path))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                shutil.copyfileobj(handle, self.wfile, 1 << 20)
+        except ValueError as err:
+            self._send_json(404, {"error": str(err)})
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        finally:
+            api.library.release()
+
+    def _receive_backup(self):
+        """A backup chosen from disk, unpacked and checked for the next launch."""
+        try:
+            # Only a page this server sent may ask for the type: a browser refuses to send it
+            # here from another site, and this request replaces the library.
+            if self.headers.get("Content-Type") != "application/zip":
+                raise ApiError("Choose a Caissa backup file", 415)
+            left = int(self.headers.get("Content-Length") or 0)
+            if left + 50e6 > shutil.disk_usage(DATA_DIR).free:
+                raise ApiError("There is not enough free space on this disk to restore that backup", 413)
+            with tempfile.TemporaryFile(dir=DATA_DIR) as held:
+                while left:
+                    chunk = self.rfile.read(min(1 << 20, left))
+                    if not chunk:
+                        raise ApiError("The upload was cut short")
+                    held.write(chunk)
+                    left -= len(chunk)
+                held.seek(0)
+                api.backups.stage(held)
+            self._send_json(200, api.backups.status())
+        except ApiError as err:
+            self.close_connection = True                        # the rest of the upload is unread
+            self._send_json(err.status, {"error": err.message})
+        except (ValueError, OSError) as err:
+            self._send_json(400, {"error": str(err)})
+        finally:
+            api.library.release()
 
     # ---------- static ----------
 

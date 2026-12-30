@@ -461,13 +461,14 @@ def _month_key(value):
     return '%s-%02d' % (digits[1], int(digits[2])) if digits else None
 
 
-def chesscom(library, user, collection, maximum=100, perf=None, since=None, until=None):
+def chesscom(library, user, collection, maximum=100, perf=None, since=None, until=None, progress=None):
     """Import a chess.com account, newest game first.
 
     `maximum` of 0 means every game the account has. `perf` narrows to one time control
     — bullet, blitz, rapid, classical or correspondence — and `since`/`until` are ISO
     dates: whole months outside the range are never fetched, which is what keeps "every
-    rapid game this year" from downloading a decade.
+    rapid game this year" from downloading a decade. `progress` is told the games so far,
+    which month is being read, and how many months there are.
     """
     if not re.fullmatch(r'[A-Za-z0-9_-]{1,100}', user):
         raise ValueError('Give a valid chess.com username')
@@ -482,12 +483,16 @@ def chesscom(library, user, collection, maximum=100, perf=None, since=None, unti
     total = dict(added=0, duplicates=0, skipped=0, linked=0)
     remaining = maximum if maximum and maximum > 0 else None
     collection_id = None
-    for archive in reversed(archives):
-        if not archive.startswith('https://api.chess.com/pub/player/'):
-            continue
+    def wanted(archive):
         month = _month_key('-'.join(archive.rsplit('/', 2)[-2:]))
-        if (first and month and month < first) or (last and month and month > last):
-            continue
+        return archive.startswith('https://api.chess.com/pub/player/') and not (
+            (first and month and month < first) or (last and month and month > last))
+
+    months = [a for a in reversed(archives) if wanted(a)]
+    received = 0
+    for part, archive in enumerate(months, 1):
+        if progress:
+            progress(received, part, len(months))
         games = json.loads(lichess._request(archive, 'application/json')).get('games', [])
         pgns = [g['pgn'] for g in reversed(games)
                 if g.get('pgn') and g.get('rules', 'chess') == 'chess'
@@ -497,6 +502,7 @@ def chesscom(library, user, collection, maximum=100, perf=None, since=None, unti
             pgns = pgns[:remaining]
         if not pgns:
             continue
+        received += len(pgns)
         result = library.add_games('\n\n'.join(pgns), collection, 'chesscom')
         collection_id = result.get('collection_id', collection_id)
         for key in total:

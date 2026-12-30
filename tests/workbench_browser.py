@@ -29,7 +29,7 @@ with tempfile.TemporaryDirectory(prefix='caissa-browser-') as data:
             errors=[]
             page.on('pageerror',lambda e:(errors.append(str(e)),print('Browser error:',e,flush=True)))
             page.on('dialog',lambda d:d.accept())
-            page.goto(url)
+            page.goto(url+'/#workspace/database')
             page.wait_for_function('window.Caissa && document.querySelector(".games")')
             check_progress(page)
             # The golden rule: a1 dark, h1 light, and the board agreeing with Game.squareColor.
@@ -103,7 +103,8 @@ with tempfile.TemporaryDirectory(prefix='caissa-browser-') as data:
             page.mouse.move(x+before+70,y+before+5)
             page.mouse.up()
             assert page.locator('.analysis-board .cg-wrap').bounding_box()['width']>before
-            page.get_by_role('button',name='Board editor',exact=True).click()
+            page.get_by_role('button',name='More actions',exact=False).first.click()
+            page.get_by_role('menuitem',name='Board editor',exact=True).click()
             page.get_by_label('FEN',exact=True).fill('8/8/8/8/8/5k2/8/7K w - - 0 1')
             page.get_by_role('button',name='Apply position',exact=True).click()
             page.wait_for_function('Caissa.state.parsed.headers.Event === "Edited position" && !document.querySelector("dialog")')
@@ -256,7 +257,7 @@ with tempfile.TemporaryDirectory(prefix='caissa-browser-') as data:
               return v.san+':'+(v.eval?'has':'none');})()''')=='c5:none'
             texts=page.evaluate('[...document.querySelectorAll(".move-tree button")].map(b=>b.textContent.trim())')
             assert any(t.startswith('e4') and '=' in t for t in texts),texts
-            assert any(t.startswith('c5') and '\u2212+' in t for t in texts),texts
+            assert any('c5' in t and '\u2212+' in t for t in texts),texts
             assert '[%evp 0,4,10,-20,30,-40,50]' in page.evaluate('Caissa.serialize(Caissa.state.parsed)')
             # Drawings belong to the move, survive stepping away and back, are marked in
             # the move list, and are written into the PGN as [%cal]/[%csl] like lichess.
@@ -346,9 +347,10 @@ with tempfile.TemporaryDirectory(prefix='caissa-browser-') as data:
                 assert page.locator('.view-error').count()==0,view
             page.evaluate('''async()=>{await Caissa.api('games',{pgn:'[Event "Delete me"]\\n[White "Match"]\\n[Result "*"]\\n\\n1. e4 e5 *'});Caissa.state.filters={event:'Delete me'};await Caissa.go('database');}''')
             before=page.locator('.library-summary strong').first.inner_text()
-            page.get_by_role('button',name='Delete matching games',exact=True).click()
+            page.get_by_role('button',name='More actions',exact=False).first.click()
+            page.get_by_role('menuitem',name='Delete matching games',exact=True).click()
             page.get_by_role('button',name='Delete 1 games',exact=True).click()
-            page.wait_for_function('document.querySelector(".pagination").textContent.includes("0 games")')
+            page.wait_for_function('!document.querySelector("table.games tbody tr:not(.loading) td.col-pick")')
             # The library total is a whole-library count, so it has to fall without a reload.
             page.wait_for_function('(was)=>document.querySelector(".library-summary strong").textContent!==was',arg=before)
             assert page.locator('.library-summary strong').first.inner_text()=='0',page.locator(".library-summary").inner_text()
@@ -360,8 +362,8 @@ with tempfile.TemporaryDirectory(prefix='caissa-browser-') as data:
             page.get_by_role('button',name='Import PGN',exact=True).click()
             page.evaluate('Caissa.state.filters={};Caissa.go("database")')
             page.wait_for_function('document.querySelector(".library-summary strong").textContent==="1"',timeout=20000)
-            assert page.locator('table.games tbody tr').first.locator('td').nth(0).inner_text()=='Alpha','the imported White player is listed straight away'
-            assert page.locator('table.games tbody tr').first.locator('td').nth(1).inner_text()=='Beta','the imported Black player is listed straight away'
+            assert page.locator('table.games tbody tr').first.locator('.col-white').inner_text().startswith('Alpha'),'the imported White player is listed straight away'
+            assert page.locator('table.games tbody tr').first.locator('.col-black').inner_text().startswith('Beta'),'the imported Black player is listed straight away'
             # Opening names and their ECO span are offered from the library itself.
             page.get_by_role('button',name='Filters',exact=True).click()
             page.get_by_label('Colour',exact=True).select_option('white')
@@ -377,7 +379,8 @@ with tempfile.TemporaryDirectory(prefix='caissa-browser-') as data:
             page.get_by_role('button',name='Clear all fields',exact=True).click()
             page.wait_for_function('Object.keys(Caissa.state.filters).length===0')
             page.evaluate('''async()=>{Caissa.state.dirty=false;await Caissa.go('analysis');}''')
-            page.get_by_role('button',name='Reset board',exact=True).click()
+            page.get_by_role('button',name='More actions',exact=False).first.click()
+            page.get_by_role('menuitem',name='Reset board',exact=True).click()
             page.wait_for_function('Caissa.state.node.fenAfter === Chess.DEFAULT_FEN')
             page.evaluate('App.stat("persistence-check",{count:7})')
             wait_until(page, 'async()=>JSON.parse((await Caissa.api("settings/trainer")).value).stats["persistence-check"].count===7')
@@ -392,25 +395,28 @@ with tempfile.TemporaryDirectory(prefix='caissa-browser-') as data:
               const roundtrip=PGN.parse(Caissa.serialize(parsed));if(!PGN.mainline(roundtrip.root).at(-1).comment.includes('White resigned'))throw Error('Save loses end comment');
               await Caissa.api('games',{pgn:text,collection:'Annotated tests'});Caissa.state.filters={annotator:'Knaak'};await Caissa.go('database');
             }''')
-            assert page.locator('tbody').inner_text().find('Knaak')>=0
+            assert page.locator('table.games tbody tr:not(.loading)').count()==1,'only the annotated game matches its annotator'
+            assert 'Karpov' in page.locator('tbody').inner_text()
             page.locator('tbody tr').first.dblclick()
             page.get_by_text('White resigned',exact=True).wait_for()
             assert page.get_by_text('Introduction',exact=True).count()>0
             page.evaluate('Caissa.go("masters")')
             assert page.locator('.desk-body > .page-heading').count()==1
             assert page.locator('.desk-body').evaluate('(el)=>el.firstElementChild.classList.contains("page-heading")')
-            page.get_by_label('Player surname',exact=True).fill('Fisc')
-            page.wait_for_function('document.querySelector("#master-player-names option[value=Fischer]")')
+            server.api.masters.get=lambda url,*a,**k:b'<a href="players/Fischer.zip">Fischer.pgn</a></td><td>Robert James Fischer, 825 games</td>'
+            page.get_by_label('Player',exact=True).press_sequentially('Fisc')
+            page.locator('[role=option]',has_text='Robert James Fischer').wait_for()
+            page.keyboard.press('Escape')
             page.evaluate('Caissa.go("books")')
             pdf=b'%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Count 0/Kids[]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF'
-            page.get_by_label('Choose PDF',exact=True).set_input_files({'name':'Reading.pdf','mimeType':'application/pdf','buffer':pdf})
-            page.get_by_role('button',name='Add PDF',exact=True).click()
-            page.get_by_text('PDF saved with your library.',exact=True).wait_for()
+            page.get_by_label('Choose PDFs',exact=True).set_input_files({'name':'Reading.pdf','mimeType':'application/pdf','buffer':pdf})
+            page.get_by_text('Added to your shelf.',exact=True).wait_for()
             book_id=page.evaluate('async()=>(await Caissa.api("books")).books[0].id')
             response=page.request.get(url+'/api/books/'+str(book_id)+'/file',headers={'Range':'bytes=0-7'})
             assert response.status==206 and response.body()==pdf[:8]
-            page.get_by_label('Book page',exact=True).fill('2')
-            page.get_by_role('button',name='Go to page',exact=True).click()
+            page.get_by_role('button',name='Read Reading',exact=True).click()
+            page.get_by_label('Page',exact=True).fill('2')
+            page.get_by_label('Page',exact=True).press('Enter')
             wait_until(page, 'async()=>(await Caissa.api("books")).books[0].page===2')
             page.evaluate('Caissa.go("analysis")')
             page.get_by_role('button',name='Panels',exact=True).click()
@@ -438,6 +444,7 @@ with tempfile.TemporaryDirectory(prefix='caissa-browser-') as data:
             assert page.locator('.context-tabs button.active').inner_text()=='Collection tree'
             page.get_by_role('button',name='Reference databases',exact=True).click()
             page.get_by_label('Reference database',exact=True).select_option('local')
+            page.get_by_text('Add another collection to the tree',exact=True).click()
             page.get_by_label('Collection to index',exact=True).select_option(label='Annotated tests (1)')
             page.get_by_role('button',name='Index positions',exact=True).click()
             wait_until(page, 'async()=>!(await Caissa.api("study/index")).running')

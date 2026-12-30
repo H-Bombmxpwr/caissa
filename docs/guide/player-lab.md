@@ -47,6 +47,13 @@ when local PGNs use your real name. Opponent and Chess.com fields do not inherit
 your Lichess identity. Switching Player Lab modes keeps separate name drafts.
 Scores always describe the selected player, including in opponent reports.
 
+## The game plan
+
+An opponent report starts with a plan for each colour you might have: what they usually play, the
+opening they score worst in among those they really play, one line to look at, and their best scoring
+opening. It is drawn only from their results, and openings below the minimum number of games are left
+out. Check a target on the analysis board before you rely on it. **Print prep sheet** includes it.
+
 ## Read a report
 
 Choose a speed, date range, and minimum number of completed games. A first report

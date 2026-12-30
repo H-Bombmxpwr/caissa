@@ -43,7 +43,7 @@ def check(page):
     page.wait_for_selector('.analysis-board')
     page.get_by_role('button',name='Next move',exact=True).click()
     assert page.locator('.branch-picker button').count()==2
-    page.locator('.page-heading h1').click()
+    page.locator('body').evaluate('() => document.activeElement.blur()')
     page.keyboard.press('ArrowDown');page.keyboard.press('ArrowRight')
     assert page.evaluate('Caissa.state.node.san')=='c5'
     page.get_by_label('Span Notation across both columns',exact=True).click()
@@ -62,7 +62,7 @@ def check(page):
         page.screenshot(path=str(shots/(view+'.png')),full_page=True)
     assert page.evaluate('''()=>{const history=document.querySelector('.import-history'),options=document.querySelector('.settings-grid');return !!(options.compareDocumentPosition(history)&Node.DOCUMENT_POSITION_FOLLOWING)}''')
     page.evaluate('Caissa.go("masters")')
-    player=page.get_by_label('Player surname',exact=True)
+    player=page.get_by_label('Player',exact=True)
     player.fill('Fischer')
     page.wait_for_selector('.suggestions:not([hidden]) [role=option]',timeout=15000)
     player.press('ArrowDown');player.press('Enter')

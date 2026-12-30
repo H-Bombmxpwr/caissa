@@ -9,8 +9,10 @@ def check_progress(page):
     page.route('**/api/study/index',lambda route:route.fulfill(json=json.loads(json.dumps(indexing))))
     try:
         page.evaluate("JobProgress.begin('import','Lichess games')")
-        page.get_by_text('40 games processed · Still receiving games; total not yet known.',exact=True).wait_for()
-        assert not page.locator('[data-job=import] progress').is_visible()
+        page.get_by_text('40 games so far',exact=True).wait_for()
+        # No end is known, so the bar moves without claiming a percentage.
+        assert page.locator('[data-job=import] progress').is_visible()
+        assert page.locator('[data-job=import] progress').evaluate("(el)=>el.matches(':indeterminate')")
         importing.update(done=50,total=100)
         wait_until(page,"()=>document.querySelector('[data-job=import] progress')?.value===50")
         page.evaluate("async()=>{await Caissa.api('study/index',{collection:1});await Caissa.go('studies');}")

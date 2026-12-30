@@ -74,10 +74,6 @@ source = { virtual = "." }
 dependencies = [
     { name = "psutil" },
     { name = "pywebview" },
-]
-
-[package.optional-dependencies]
-zst = [
     { name = "zstandard" },
 ]
 
@@ -115,9 +111,8 @@ test = [
 requires-dist = [
     { name = "psutil", specifier = ">=5.9" },
     { name = "pywebview", specifier = ">=5.0" },
-    { name = "zstandard", marker = "extra == 'zst'", specifier = ">=0.22" },
+    { name = "zstandard", specifier = ">=0.22" },
 ]
-provides-extras = ["zst"]
 
 [package.metadata.requires-dev]
 build = [

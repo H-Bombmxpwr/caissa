@@ -60,7 +60,8 @@ with tempfile.TemporaryDirectory(prefix='caissa-repertoire-') as data:
             page.get_by_role('button',name='Browse lines',exact=True).click()
             page.get_by_label('Select line 1',exact=True).check()
             page.get_by_role('button',name='Delete 1 selected lines',exact=True).click()
-            page.get_by_role('button',name='Browse lines',exact=True).wait_for()
+            # The page behind the dialog keeps its buttons, so the dialog going is the signal.
+            page.wait_for_selector('dialog',state='detached')
             saved=page.evaluate('(id)=>Caissa.api("repertoires/"+id)',rep_id)['repertoire']
             import json
             result=json.loads(saved['data'])

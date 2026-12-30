@@ -13,23 +13,39 @@ import time
 import uuid
 import urllib.parse
 
+from . import bulk
 from . import lichess
+from . import masters
 from .autoimport import AutoImport
 from .engine import AnnotationJob, Engine, EngineError, LiveAnalysis
 from .store import Library
 from .study import Study
+from .studysync import StudySync
 from . import importers
 from . import literature
 from . import openingtree
 from . import openings as opening_names
 from . import repertoire as repertoire_pgn
+from .backup import Backups
 from .books import Books
+from .gaps import Gaps
+from .masters import Masters
+from .me import Me
+from .mine import OwnPuzzles
+from .puzzles import Puzzles
 from .scouting import Scouting
+from .sync import AccountSync
 
 EXTRA_FILTERS = ('annotator','site','round','termination','annotated','date_from','date_to','source','category',
                  'white_min_elo','white_max_elo','black_min_elo','black_max_elo','kind',
                  'team','title','fide_id','source_title','variation','event_type',
-                 'event_date_from','event_date_to')
+                 'event_date_from','event_date_to','speed','material')
+
+# Every filter the game list can send, for the routes that act on a whole search.
+GAME_FILTERS = {'query', 'collection', 'player', 'player_prefix', 'white_prefix', 'black_prefix',
+                'event_prefix', 'white', 'black', 'eco', 'eco_to', 'result', 'opening', 'min_elo',
+                'max_elo', 'outcome', 'year', 'sort', 'event', 'min_length', 'max_length', 'tag',
+                'added_from', 'added_to', 'position'} | set(EXTRA_FILTERS)
 
 # What POST /api/collections/link may filter on: the game fields a saved search is
 # built from, and nothing that would let a request reach outside the library.
@@ -84,6 +100,7 @@ class Api:
         # started here so it survives the view that turned it on being navigated away from.
         self.autoimport = AutoImport(self.library, self._lichess_token, self.study)
         self.import_lock = threading.Lock()
+        self.puzzles = Puzzles(self.library.dir)
         self.delete_previews = {}
         # A starter collection for an empty library only. Re-creating one the user has
         # deleted would make "delete collection" look broken after every restart.
@@ -92,6 +109,16 @@ class Api:
         self.import_status = {'running': False, 'label': '', 'done': 0, 'total': 0,
                               'added': 0, 'duplicates': 0, 'skipped': 0, 'error': None, 'batch_id': None}
         self.autoimport.apply()
+        self.sync = AccountSync(self.library, self._lichess_token, self.study,
+                                self.import_lock)
+        self.sync.apply()
+        self.me = Me(self.library, self.puzzles, self.sync, lambda: self.library.setting('lichess_username'))
+        self.mine = OwnPuzzles(self.library, self.puzzles, self.me)
+        self.masters = Masters(self.library, self.study, self.import_lock)
+        self.study_sync = StudySync(self.library, self.study, self._lichess_token, self.import_lock)
+        self.study_sync.apply()
+        self.gaps = Gaps(self.library, self.me)
+        self.backups = Backups(self.library, self.puzzles, self.import_lock)
 
     # ---------- dispatch ----------
 
@@ -116,25 +143,28 @@ class Api:
                 batch = self.library.begin_import(label)
                 # Imports run inside the request, so the only way a view that has been
                 # navigated away from can still report one is to publish progress here.
-                self.import_status = {'running': True, 'label': label, 'done': 0, 'total': 0,
-                                      'added': 0, 'duplicates': 0, 'skipped': 0, 'error': None, 'batch_id': batch}
-                self._progress_offset = self._progress_last = 0
+                before = self.import_status
+                status_of = self.import_status = {
+                    'running': True, 'started': time.time(), 'label': label, 'done': 0, 'total': 0,
+                    'added': 0, 'duplicates': 0, 'skipped': 0, 'error': None, 'batch_id': batch}
                 whole_account = (bool((body or {}).get('all')) or rest[1:] == ['reference']
                                  or str((body or {}).get('max', '')) in ('0', 'all'))
-                self._progress_streaming = (head == 'import' and (rest[1:] != ['lichess'] or whole_account)) or head == 'lichess'
-                self.library.on_progress = self._import_progress
+                streaming = (head == 'import' and (rest[1:] != ['lichess'] or whole_account)) or head == 'lichess'
+                self.library.on_progress = self._counter(status_of, streaming)
                 try:
                     status, payload = handler(method, rest[1:], query, body)
                     payload['batch_id'] = batch
                     for key in ('added', 'duplicates', 'skipped'):
-                        self.import_status[key] = payload.get(key, 0)
+                        status_of[key] = payload.get(key, 0)
                     return status, payload
                 except (ApiError, ValueError, KeyError, OSError) as err:
-                    self.import_status['error'] = getattr(err, 'message', str(err))
+                    status_of['error'] = getattr(err, 'message', str(err))
+                    if before['running']:                   # refused because that one is still going
+                        self.import_status = before
                     raise
                 finally:
                     self.library.on_progress = None
-                    self.import_status['running'] = False
+                    status_of['running'] = False
                     self.library.end_import(batch)
             return handler(method, rest[1:], query, body)
         except (ValueError, KeyError) as err:
@@ -211,12 +241,18 @@ class Api:
         finally:
             self.library.close()
 
-    def _import_progress(self, done, total):
-        if done < getattr(self, '_progress_last', 0):
-            self._progress_offset += self._progress_last
-        self._progress_last = done
-        self.import_status['done'] = getattr(self, '_progress_offset', 0) + done
-        self.import_status['total'] = 0 if getattr(self, '_progress_streaming', False) else total
+    @staticmethod
+    def _counter(status, streaming):
+        """Adds up the library's batch-by-batch counts into one import's running count."""
+        seen = {'offset': 0, 'last': 0}
+
+        def report(done, total):
+            if done < seen['last']:
+                seen['offset'] += seen['last']
+            seen['last'] = done
+            status['done'] = seen['offset'] + done
+            status['total'] = 0 if streaming else total
+        return report
 
     def _route_study(self, method, rest, query, body):
         action = rest[0] if rest else 'position'
@@ -277,6 +313,15 @@ class Api:
             return 200,self.books.add(body or {})
         if method=='PUT' and len(rest)==1:
             return 200,self.books.update(rest[0],body or {})
+        if method=='DELETE' and len(rest)==1:
+            return 200,self.books.remove(rest[0])
+        if len(rest)>=2 and rest[1]=='notes':
+            if method=='GET' and len(rest)==2:
+                return 200,{'notes':self.books.notes(rest[0])}
+            if method=='POST' and len(rest)==2:
+                return 200,{'notes':self.books.add_note(rest[0],body or {})}
+            if method=='DELETE' and len(rest)==3:
+                return 200,{'notes':self.books.remove_note(rest[0],rest[2])}
         raise ApiError('Unsupported books request',405)
 
     def _route_tree(self, method, rest, query, body):
@@ -304,7 +349,10 @@ class Api:
             max_opponent_elo=query.get("max_opponent_elo") or None,
             rated=query.get("rated") if query.get("rated") not in (None, "") else None,
             kind=query.get("kind") or None,
+            names=self.me.names() if query.get("me") else None,
         )
+        if query.get("me") and not filters.names:
+            raise ApiError("Tell Caissa which player you are first")
 
         if action == "weakest":
             return 200, {
@@ -431,17 +479,282 @@ class Api:
             return 200, {"deleted": True}
         raise ApiError("unsupported collections request", 405)
 
+    def _route_sync(self, method, rest, query, body):
+        """Saved lichess and chess.com accounts, and fetching what is new on them."""
+        body = body or {}
+        if method == 'GET' and not rest:
+            return 200, self.sync.status()
+        if method == 'POST' and not rest:
+            return 200, self.sync.add(body)
+        if method == 'PUT' and rest == ['options']:
+            return 200, self.sync.set_options(body)
+        if method == 'POST' and rest == ['now']:
+            return 200, self.sync.sync(body.get('id'))
+        if method == 'DELETE' and len(rest) == 1:
+            return 200, self.sync.remove(rest[0])
+        raise ApiError('unsupported sync request', 405)
+
+    def _route_puzzles(self, method, rest, query, body):
+        body = body or {}
+        action = rest[0] if rest else ''
+        if method == 'GET' and not action:
+            return 200, self.puzzles.status()
+        if method == 'GET' and action == 'download':
+            return 200, dict(self.puzzles.state)
+        if method == 'GET' and action == 'next':
+            return 200, {'puzzle': self.puzzles.next(query.get('theme'), int(query.get('offset') or 0),
+                                                     query.get('exclude'))}
+        if method == 'GET' and action == 'retry':
+            return 200, {'puzzle': self.puzzles.retry()}
+        if method == 'POST' and action == 'download':
+            return 200, self.puzzles.download(body.get('size', 'starter'))
+        if method == 'POST' and action == 'stop':
+            self.puzzles.stop()
+            return 200, {'stopping': True}
+        if method == 'GET' and action == 'rush':
+            return 200, self.puzzles.rush()
+        if method == 'POST' and action == 'rush':
+            tried = max(0, int(body.get('tried') or 0))
+            if tried:
+                self.me.did('puzzles', min(100, tried))
+            return 200, self.puzzles.finish_rush(str(body.get('mode')), int(body.get('score') or 0),
+                                                 body.get('best_rating'))
+        if action == 'mine':
+            what = rest[1] if len(rest) > 1 else ''
+            if method == 'GET' and not what:
+                return 200, self.mine.status()
+            if method == 'GET' and what == 'next':
+                return 200, {'puzzle': self.puzzles.next_mine(query.get('exclude'))}
+            if method == 'POST' and what == 'scan':
+                return 200, self.mine.start(body.get('games') or 30)
+            if method == 'POST' and what == 'stop':
+                self.mine.stop_flag.set()
+                return 200, {'stopping': True}
+            if method == 'POST' and what == 'result':
+                self.me.did('puzzles')
+                self.me.did('mistakes')
+                return 200, self.puzzles.record_mine(str(body['id']), bool(body.get('won')))
+            if method == 'DELETE' and what:
+                return 200, self.puzzles.remove_mine(what)
+        if method == 'POST' and action == 'result':
+            self.me.did('puzzles')
+            return 200, self.puzzles.record(str(body['id']), bool(body.get('won')), body.get('theme'),
+                                            body.get('rated', True))
+        raise ApiError('unsupported puzzles request', 405)
+
+    def _account_status(self):
+        """The linked account and how current it is, answered from here without asking lichess."""
+        name = self.library.setting('lichess_username') or None
+        linked, sync, studies = bool(self._lichess_token()), self.sync.status(), self.study_sync.status()
+        accounts = sync['accounts']
+        saved = next((a for a in accounts if a['service'] == 'lichess' and name and a['user'].lower() == name.lower()),
+                     None if linked else next(iter(accounts), None))
+        return {'linked': linked, 'user': (name if linked else None) or (saved or {}).get('user'), 'saved': saved,
+                'syncing': sync['syncing'], 'waiting': sync['waiting'], 'progress': sync['progress'],
+                'automatic': sync['options']['automatic'], 'minutes': sync['options']['minutes'],
+                'studies': {k: studies.get(k) for k in ('running', 'waiting', 'done', 'total', 'error', 'automatic',
+                                                        'last_synced')} | {'held': len(studies['studies'])}}
+
+    def _route_me(self, method, rest, query, body):
+        """The reader's own names, goals, streak, path and charts."""
+        body, action = body or {}, rest[0] if rest else ''
+        if method == 'GET' and not action:
+            return 200, self.me.overview()
+        if method == 'GET' and action == 'account':
+            return 200, self._account_status()
+        if method == 'GET' and action == 'identity':
+            return 200, self.me.identity()
+        if action == 'index':
+            # Which of the reader's own games the opening tree cannot see yet, by collection.
+            waiting = self.me.unindexed()
+            if method == 'POST' and waiting['collections']:
+                self.study.index(waiting['collections'][0]['id'])
+            return 200, waiting
+        if method == 'PUT' and action == 'names':
+            return 200, self.me.set_names(body.get('names'))
+        if method == 'PUT' and action == 'goals':
+            return 200, self.me.set_goals(body)
+        if method == 'POST' and action == 'did':
+            self.me.did(str(body.get('kind')), body.get('count') or 1)
+            return 200, {'done': True}
+        if method == 'GET' and action == 'progress':
+            months = query.get('months')
+            return 200, self.me.progress(query.get('speed'), int(months) if months else None)
+        if method == 'GET' and action == 'week':
+            back = query.get('back')
+            return 200, self.me.week(int(back) if back else None)
+        if action == 'gaps':
+            if method == 'POST' and body.get('restore'):
+                self.gaps.restore()
+            elif method == 'POST' and body.get('ignore'):
+                self.gaps.ignore(body['ignore'])
+            return 200, self.gaps.find(max(1, min(200, int(query.get('limit') or 60))))
+        if action == 'endgames':
+            if method == 'GET':
+                return 200, {'results': self.me.endgames()}
+            if method == 'POST':
+                return 200, self.me.endgame(body['id'], body.get('won'), body.get('moves'))
+        raise ApiError('unsupported request', 405)
+
+    def _route_backup(self, method, rest, query, body):
+        """Backups of the library. The files themselves are streamed by the server."""
+        if method == 'POST' and not rest:
+            return 200, self.backups.start()
+        if method == 'DELETE' and rest == ['restore']:
+            self.backups.cancel()
+        elif method == 'DELETE' and len(rest) == 1:
+            self.backups.remove(rest[0])
+        elif method == 'POST' and rest == ['restore']:
+            self.backups.stage(self.backups.path((body or {}).get('name')))
+        elif method != 'GET' or rest:
+            raise ApiError('unsupported request', 405)
+        return 200, self.backups.status()
+
+    def _route_suggest(self, method, rest, query, body):
+        """What a field could mean, as it is typed. Best guesses first."""
+        if method != 'GET':
+            raise ApiError('Use GET', 405)
+        kind, term = query.get('kind') or '', (query.get('q') or '').strip()
+        limit = max(1, min(30, int(query.get('limit') or 12)))
+        try:
+            return 200, {'options': self._suggestions(kind, term, limit, query.get('collection'))}
+        except ConnectionError as err:
+            raise ApiError(str(err), 503) from err
+
+    SUGGEST_COLUMNS = {'event': ('event',), 'site': ('site',), 'annotator': ('annotator',),
+                       'team': ('white_team', 'black_team'), 'source_title': ('source_title',),
+                       'variation': ('variation',)}
+
+    def _suggestions(self, kind, term, limit, collection=None):
+        db, large = self.library.connect(), self.library.is_large()
+        count = lambda n, what='game': '%s %s%s' % (format(n, ','), what, '' if n == 1 else 's')
+        if kind == 'master':
+            return [{'value': p['name'], 'label': count(p['games'])} for p in self.masters.suggest(term, limit)]
+        if kind == 'opening':
+            return [{'value': o['name'], 'label': o['eco']} for o in masters.suggest_openings(term, limit)]
+        if kind == 'collection':
+            rows = db.execute("SELECT c.name, COALESCE(n.owned,0)+COALESCE(n.linked,0) FROM collections c "
+                              "LEFT JOIN collection_counts n ON n.collection_id=c.id WHERE c.name LIKE ? "
+                              "ORDER BY 2 DESC, 1 LIMIT ?", ('%' + term + '%', limit))
+            return [{'value': r[0], 'label': count(r[1])} for r in rows]
+        if kind == 'tag':
+            rows = db.execute("SELECT tag, COUNT(*) FROM game_tags WHERE tag LIKE ? GROUP BY tag ORDER BY 2 DESC LIMIT ?",
+                              ('%' + term + '%', limit))
+            return [{'value': r[0], 'label': count(r[1])} for r in rows]
+        if kind == 'player' and collection:
+            rows = db.execute("SELECT name, games FROM player_counts WHERE collection_id=? AND games>0 AND name<>'?' "
+                              "AND name LIKE ? ORDER BY games DESC LIMIT ?",
+                              (int(collection), '%' + '%'.join(term.split()) + '%', limit))
+            return [{'value': r[0], 'label': count(r[1])} for r in rows]
+        if not term:
+            if kind == 'player':
+                names = self.me.names()
+                rows = db.execute("SELECT name, games FROM player_totals WHERE games>0 AND name<>'?' "
+                                  "ORDER BY games DESC LIMIT ?", (limit,)).fetchall()
+                rows.sort(key=lambda r: r[0] not in names)
+                return [{'value': r[0], 'label': count(r[1])} for r in rows]
+            return []
+        # A prefix is a range an index answers. Matching inside a name reads every one, which
+        # is instant for an ordinary library and not for a ten-million-game base.
+        probes = dict.fromkeys((term, term[:1].upper() + term[1:], term.title()))
+        if kind == 'player':
+            found = {}
+            for probe in probes:
+                for row in db.execute("SELECT name, games FROM player_totals WHERE name>=? AND name<? AND games>0 "
+                                      "LIMIT 3000", (probe, probe + '\uffff')):
+                    found[row[0]] = row[1]
+            if len(found) < limit and not large:
+                for row in db.execute("SELECT name, games FROM player_totals WHERE name LIKE ? AND games>0 LIMIT 500",
+                                      ('%' + '%'.join(term.split()) + '%',)):
+                    found.setdefault(row[0], row[1])
+            return [{'value': n, 'label': count(g)} for n, g in sorted(found.items(), key=lambda i: -i[1])[:limit]]
+        columns = self.SUGGEST_COLUMNS.get(kind)
+        if not columns:
+            raise ApiError('Unknown suggestion')
+        found = {}
+        for column in columns:
+            if large:
+                if column != 'event':
+                    continue                                # the only one of these with an index
+                for probe in probes:
+                    for row in db.execute("SELECT DISTINCT event FROM games WHERE event>=? AND event<? LIMIT ?",
+                                          (probe, probe + '\uffff', limit)):
+                        found.setdefault(row[0], None)
+            else:
+                for row in db.execute("SELECT %s, COUNT(*) FROM games WHERE %s LIKE ? GROUP BY 1 ORDER BY 2 DESC LIMIT ?"
+                                      % (column, column), ('%' + term + '%', limit)):
+                    found[row[0]] = found.get(row[0], 0) + row[1]
+        ranked = sorted(found.items(), key=lambda i: -(i[1] or 0))[:limit]
+        return [{'value': n, 'label': count(g) if g else ''} for n, g in ranked]
+
+    def _route_find(self, method, rest, query, body):
+        """One box for everything: people, openings, collections, books and games."""
+        term = (query.get('q') or '').strip()
+        if method != 'GET' or not term:
+            return 200, {'players': [], 'openings': [], 'collections': [], 'games': [], 'books': [], 'masters': []}
+        db = self.library.connect()
+        collections = db.execute("SELECT id, name, kind FROM collections WHERE name LIKE ? ORDER BY length(name) LIMIT 6",
+                                 ('%' + term + '%',))
+        # Reading inside every name takes seconds on a reference base, so there it is a prefix.
+        how = {'player_prefix': term[:1].upper() + term[1:]} if self.library.is_large() else {'query': term}
+        found = self.library.search(kind='games', limit=6, count='none', **how)
+        out = {'players': self._suggestions('player', term, 5), 'openings': masters.suggest_openings(term, 5),
+               'collections': [dict(r) for r in collections],
+               'games': [{k: g[k] for k in ('id', 'white', 'black', 'date', 'event', 'result')} for g in found['games']],
+               'books': [b for b in self.books.list() if term.lower() in (b['title'] + ' ' + b['author']).lower()][:4]}
+        # Offered from the list already on this computer: a search box should not wait on a website.
+        out['masters'] = self.masters.suggest(term, 3) if self.library.setting(masters.CATALOG_KEY) else []
+        return 200, out
+
+    def _filtered(self, filters):
+        """The interface's own filter names, checked and spelled the way search() wants."""
+        filters = {k: v for k, v in dict(filters or {}).items() if k not in ('limit', 'offset', 'count')}
+        if 'q' in filters:
+            filters['query'] = filters.pop('q')
+        if set(filters) - GAME_FILTERS:
+            raise ApiError('Unknown filter')
+        return filters
+
+    def _bulk_games(self, body):
+        """One action on the games ticked in the list, or on everything the filters match."""
+        action = body.get('action')
+        if body.get('filters') is not None:
+            ids = [g['id'] for g in self.library.search(**self._filtered(body['filters']), limit=-1)['games']]
+        else:
+            ids = [int(i) for i in body.get('ids') or []]
+        # Ticking everything and then unticking a few is still one selection.
+        spared = {int(i) for i in body.get('except') or []}
+        ids = [i for i in ids if i not in spared]
+        if not ids:
+            raise ApiError('Select some games first')
+        kind = body.get('kind') or 'games'
+        if kind not in COLLECTION_KINDS:
+            raise ApiError('unknown collection kind: ' + str(kind))
+        if action in ('link', 'move') and not str(body.get('collection') or '').strip():
+            raise ApiError('Name the collection')
+        if action in ('tag', 'untag'):
+            return bulk.tag(self.library, ids, body.get('tags') or [], remove=action == 'untag')
+        if action == 'link':
+            return bulk.link(self.library, ids, body['collection'], kind)
+        if action == 'move':
+            return bulk.move(self.library, ids, body['collection'], kind)
+        if action == 'export':
+            return bulk.export(self.library, ids)
+        if action == 'delete':
+            # "Everything that matches" is confirmed against a count; if the library has
+            # changed underneath it, the reader agreed to something else.
+            if body.get('expected') is not None and int(body['expected']) != len(ids):
+                raise ApiError('The matching games have changed; check the selection again', 409)
+            return bulk.delete(self.library, ids)
+        raise ApiError('Unknown action')
+
     def _route_games(self, method, rest, query, body):
+        if rest == ['bulk'] and method == 'POST':
+            return 200, self._bulk_games(body or {})
+        if rest == ['duplicates'] and method == 'GET':
+            return 200, bulk.duplicates(self.library, query.get('collection'))
         if rest == ['delete-preview'] and method == 'POST':
-            filters = dict((body or {}).get('filters') or {})
-            filters.pop('limit', None)
-            filters.pop('offset', None)
-            if 'q' in filters:
-                filters['query'] = filters.pop('q')
-            allowed = {'query','collection','player','player_prefix','white_prefix','black_prefix','event_prefix','white','black','eco','eco_to','result','opening','min_elo','max_elo','outcome','year','sort','event','min_length','max_length','tag','added_from','added_to','position'}
-            allowed.update(EXTRA_FILTERS)
-            if set(filters) - allowed:
-                raise ApiError('Unknown filter')
+            filters = self._filtered((body or {}).get('filters'))
             found = self.library.search(**filters, limit=-1)
             token = uuid.uuid4().hex
             now = time.time()
@@ -471,7 +784,7 @@ class Api:
                 opening=query.get("opening"),
                 min_elo=query.get("min_elo"),
                 year=query.get("year"),
-                sort=query.get("sort", "date"),
+                sort=query.get("sort", "date"), count=query.get("count"),
                 limit=min(int(query.get("limit", 100)), 500),
                 offset=int(query.get("offset", 0)),
                 event=query.get('event'), min_length=query.get('min_length'),
@@ -547,7 +860,9 @@ class Api:
 
     def _route_import(self, method, rest, query, body):
         if method == 'GET' and rest == ['status']:
-            return 200, dict(self.import_status)
+            synced = self.sync.progress                     # whichever is running, else whichever ran last
+            order = lambda s: (s['running'], s.get('started', 0))
+            return 200, dict(max(self.import_status, synced, key=order))
         if method == 'GET' and rest == ['history']:
             return 200, {'batches': self.library.import_history()}
         if method == 'POST' and rest == ['undo']:
@@ -566,7 +881,7 @@ class Api:
                 attached = importers.attach_reference(
                     self.library, str(body.get('path', '')).strip(),
                     body.get('collection') or 'Reference base',
-                    progress=self._import_progress)
+                    progress=self.library.on_progress)
                 try:
                     attached['folder'] = self.study.shelve(
                         attached['collection_id'], body.get('folder') or 'Reference')
@@ -588,12 +903,16 @@ class Api:
                         raise ApiError('Give a local path or download URL')
                     return 200, importers.import_source(self.library, source, body.get('collection') or 'My games')
                 user = str(body.get('user', '')).strip()
+                shown, self.library.on_progress = self.import_status, None
+
+                def months(done, part, parts):
+                    shown.update(done=done, part=part, parts=parts, unit='month')
                 # 0 (or "all") means the whole account; anything else is a game count.
                 wanted = body.get('max', 100)
                 wanted = 0 if wanted in (0, '0', 'all', None, '') else max(1, int(wanted))
                 return 200, importers.chesscom(self.library, user, body.get('collection') or 'chess.com imports',
                                                wanted, perf=body.get('perf'), since=body.get('since'),
-                                               until=body.get('until'))
+                                               until=body.get('until'), progress=months)
             except OSError as err:
                 raise ApiError('Could not import source: '+str(err), 503) from err
             finally:
@@ -613,21 +932,17 @@ class Api:
                 selection = {"color": body.get("color"), "rated": body.get("rated"),
                              "perf": body.get("perf"), "since": _epoch_ms(body.get("since")),
                              "until": _epoch_ms(body.get("until"), end_of_day=True)}
-                if body.get("all") or str(body.get("max", "")) in ("0", "all"):
-                    # No ceiling and no idea how many are coming, so it is streamed
-                    # and written in batches rather than held in memory.
-                    return 200, lichess.import_all_user_games(
-                        self.library, user, collection, token=token,
-                        **selection)
-                pgn = lichess.user_games(
-                    user,
-                    max_games=max(1, int(body.get("max", 100))),
-                    token=token,
-                    **selection,
-                )
-                result = self.library.add_games(pgn, collection=collection, source="lichess")
-                result["user"] = user
-                return 200, result
+                everything = body.get("all") or str(body.get("max", "")) in ("0", "all")
+                wanted = None if everything else max(1, int(body.get("max", 100)))
+                # The export is read as it arrives, so what has arrived is what is counted.
+                shown, self.library.on_progress = self.import_status, None
+                shown["total"] = wanted or 0
+                if not any(v is not None and v != "" for v in selection.values()):
+                    held = lichess.count_user_games(user, token)
+                    shown["total"] = min(wanted or held, held) or wanted or 0
+                return 200, lichess.import_all_user_games(
+                    self.library, user, collection, token=token, max_games=wanted,
+                    progress=lambda done: shown.update(done=done), **selection)
             except lichess.RateLimited as err:
                 raise ApiError(
                     "lichess is rate limiting us — try again in %ss" % err.retry_after, 429
@@ -755,6 +1070,16 @@ class Api:
 
     def _route_masters(self, method, rest, query, body):
         action = rest[0] if rest else ""
+        if action == 'fetch':
+            try:
+                return 200, self.masters.start(body or {}) if method == 'POST' else dict(self.masters.job)
+            except ConnectionError as err:
+                raise ApiError(str(err), 503) from err
+        if action == 'lines' and method == 'GET':
+            return 200, self.masters.lines(query.get('collection'), query.get('player'), query.get('color') or 'w',
+                                           depth=max(6, min(30, int(query.get('depth') or 16))))
+        if action == 'compare' and method == 'GET':
+            return 200, self.masters.compare(query.get('collection'), query.get('player'), self.me.names())
         if action == 'references' and method == 'GET':
             return 200, {'references': self.library.references(),
                          'attachable': self.library.attachable(),
@@ -929,8 +1254,10 @@ class Api:
                 details = self._lichess_call(lambda: lichess.account(token))
             except ApiError as err:
                 # A token that has been revoked should say so rather than look connected.
-                return 200, {"connected": False, "error": err.message, "stored": True,
+                return 200, {"connected": False, "error": err.message, "stored": True, "rejected": err.status == 401,
                              "token_url": lichess.TOKEN_URL, "scopes_needed": list(lichess.SCOPES)}
+            if details.get("username"):
+                self.library.setting("lichess_username", details["username"])
             details.update(connected=True, token_url=lichess.TOKEN_URL,
                            scopes_needed=list(lichess.SCOPES))
             return 200, details
@@ -941,6 +1268,8 @@ class Api:
                 raise ApiError("Paste the personal access token from lichess.")
             details = self._lichess_call(lambda: lichess.account(token))
             self.library.setting("lichess_token", token)
+            self.library.setting("lichess_username", details.get("username") or "")
+            self.study_sync.apply()
             self.autoimport.state["user"] = details.get("username")
             self.autoimport.apply()
             details.update(connected=True, saved=True)
@@ -948,8 +1277,18 @@ class Api:
 
         if action == "account" and method == "DELETE":
             self.library.setting("lichess_token", "")
+            self.library.setting("lichess_username", "")
+            self.study_sync.stop()
             self.autoimport.stop()
             return 200, {"connected": False, "forgotten": True}
+
+        if action == "studies" and rest[1:] == ["sync"]:
+            if method == "GET":
+                return 200, self.study_sync.status()
+            if method == "PUT":
+                return 200, self.study_sync.set_automatic(body.get("automatic"))
+            if method == "POST":
+                return 200, self._lichess_call(self.study_sync.start)
 
         if action == "studies" and method == "GET":
             token = self._lichess_token()
@@ -1011,8 +1350,9 @@ class Api:
         imported = []
         linked = 0
         collections = []
-        for study in chosen:
+        for part, study in enumerate(chosen, 1):
             study_id, label = study["id"], study["name"]
+            self.import_status.update(part=part, parts=len(chosen), unit="study")
             try:
                 pgn = self._lichess_call(lambda sid=study_id: lichess.study_pgn(sid, token))
             except ApiError as err:
@@ -1059,7 +1399,7 @@ class Api:
                 return 200, self.live.status()
             if method == 'DELETE':
                 with self.live.lock:
-                    self.live.stop()
+                    self.live.halt()
                 return 200, {'stopped': True}
             if method == 'POST':
                 from .chess import Chess

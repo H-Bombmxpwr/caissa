@@ -47,6 +47,16 @@ Credited in `assets/sound/CREDITS.md`, taken from lila's own `COPYING.md`.
 The **Caissa wood** and **Caissa digital** presets are synthesized in `js/sounds.js` and
 are part of this project.
 
+## Master games
+
+Player archives are downloaded on request from [PGN Mentor](https://www.pgnmentor.com/files.html), which
+offers them free of charge. Caissa does not include or redistribute them.
+
+## Puzzles
+
+The puzzle set is downloaded on request from the [lichess open database](https://database.lichess.org/#puzzles),
+released under CC0. It is not part of the repository or of any build.
+
 ## Services used, not copied
 
 - **Chess Tempo** — tactics, used through their own site in an embedded window.

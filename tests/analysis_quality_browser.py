@@ -53,7 +53,15 @@ with tempfile.TemporaryDirectory(prefix='caissa-quality-') as data:
             assert '[%' not in page.get_by_label('Position comment',exact=True).input_value()
             page.keyboard.press('ArrowRight');page.keyboard.press('ArrowDown')
             assert page.evaluate('Caissa.state.node.san')=='Bc4'
+            # With a branch ahead, Up and Down choose the continuation that Right then enters.
+            page.keyboard.press('ArrowDown')
+            assert page.evaluate('Caissa.state.node.san')=='Bc4','choosing a continuation does not leave the move'
+            page.keyboard.press('ArrowRight')
+            assert page.evaluate('Caissa.state.node.san')=='Bc5'
+            # With none ahead, they step between siblings.
             page.keyboard.press('ArrowUp')
+            assert page.evaluate('Caissa.state.node.san')=='Nf6'
+            page.keyboard.press('ArrowLeft');page.keyboard.press('ArrowLeft');page.keyboard.press('ArrowRight')
             assert page.evaluate('Caissa.state.node.san')=='Nf3'
             page.keyboard.press('End');assert page.evaluate('Caissa.state.node.san')=='Be7'
             page.keyboard.press('Home');assert page.evaluate('Caissa.state.node.ply')==0
@@ -80,11 +88,11 @@ with tempfile.TemporaryDirectory(prefix='caissa-quality-') as data:
             page.route('**/api/engine/annotate',annotate)
             for _ in range(2):
                 page.get_by_role('button',name='Annotate game',exact=True).click()
-                page.get_by_text('Annotation complete.',exact=False).wait_for()
+                page.get_by_text('Annotation complete.',exact=False).first.wait_for()
             assert '[%' not in page.locator('.move-tree').inner_text()
             assert 'Keep this explanation.' in page.locator('.move-tree').inner_text()
             assert page.evaluate('Caissa.state.parsed.root.children[0].commands.filter(c=>c.startsWith("[%eval")).length')==1
-            page.get_by_label('One move per line',exact=True).uncheck()
+            page.get_by_label('Score sheet rows',exact=True).uncheck()
             assert page.locator('details.variation').count()==2
             page.get_by_role('button',name='Collapse variations',exact=True).click()
             assert page.locator('details.variation[open]').count()==0
@@ -101,42 +109,47 @@ with tempfile.TemporaryDirectory(prefix='caissa-quality-') as data:
             page.evaluate('''async()=>{await Caissa.api('study/index',{collection:window.__qualityCollection});await Caissa.go('analysis');}''')
             wait_until(page, 'async()=>!(await Caissa.api("study/index")).running')
             page.get_by_role('button',name='Library',exact=True).click()
+            page.get_by_role('button',name='Example games',exact=True).click()
             page.get_by_label('Example search',exact=True).fill('Teacher')
             page.get_by_role('button',name='Find examples',exact=True).click()
             page.get_by_text('1 matching games',exact=True).wait_for()
             page.get_by_label('Example result',exact=True).select_option('1-0')
             page.get_by_text('0 matching games',exact=True).wait_for()
             page.evaluate('Caissa.go("settings")')
+            page.get_by_role('button',name='Sound',exact=True).click()
             page.get_by_label('Sound set',exact=True).select_option('wood')
+            page.locator('.sound-row',has_text='Castl').get_by_role('button',name='Preview',exact=True).click()
+            page.get_by_role('button',name='Appearance',exact=True).click()
             page.get_by_label('Animation duration',exact=True).select_option('350')
-            page.get_by_role('button',name='Preview castle',exact=True).click()
             assert page.evaluate('ChessSounds.eventFor({san:"O-O"})')=='castle'
             assert page.evaluate('ChessSounds.eventFor({san:"exd5",captured:"p"})')=='capture'
             page.reload();page.wait_for_function('window.Caissa')
+            page.get_by_role('button',name='Sound',exact=True).click()
             page.get_by_label('Sound set',exact=True).wait_for()
             assert page.get_by_label('Sound set',exact=True).input_value()=='wood'
+            page.get_by_role('button',name='Appearance',exact=True).click()
             assert page.get_by_label('Animation duration',exact=True).input_value()=='350'
             def reopen():
                 page.evaluate('''async()=>{Caissa.state.dirty=false;await Caissa.openGame((await Caissa.api('games?collection=Quality')).games[0].id);}''')
-                page.get_by_label('One move per line',exact=True).check()
+                page.get_by_label('Score sheet rows',exact=True).check()
             reopen()
-            page.locator('details.variation').first.get_by_role('button',name='Nf6',exact=True).click()
+            page.locator('details.variation').first.get_by_role('button',name='Move 2, Black, Nf6',exact=True).click()
             page.locator('details.variation summary').first.click(button='right')
             page.get_by_role('button',name='Delete entire variation (4 moves)',exact=True).click()
             assert page.evaluate('Caissa.state.node.san')=='e5','deleting the current variation returns to its parent'
             assert page.evaluate('Caissa.state.parsed.root.children[0].children[0].children.map(n=>n.san)')==['Nf3']
             reopen()
             page.get_by_role('button',name='Last move',exact=True).click()
-            page.locator('.move-tree').get_by_role('button',name='Nf3',exact=True).click(button='right')
+            page.locator('.move-tree').get_by_role('button',name='Move 2, White, Nf3',exact=True).click(button='right')
             page.get_by_role('button',name='Delete following moves only (7 moves)',exact=True).click()
             assert page.evaluate('Caissa.state.node.san')=='Nf3'
             assert page.evaluate('Caissa.state.node.children.length')==0
             assert page.locator('details.variation').count()==2,'sibling variations survive trimming'
             reopen()
-            page.locator('.move-tree').get_by_role('button',name='Nf3',exact=True).click(button='right')
+            page.locator('.move-tree').get_by_role('button',name='Move 2, White, Nf3',exact=True).click(button='right')
             page.get_by_role('button',name='Cancel',exact=True).click()
             assert page.evaluate('PGN.mainline(Caissa.state.parsed.root).length')==10
-            page.locator('.move-tree').get_by_role('button',name='Nf3',exact=True).click(button='right')
+            page.locator('.move-tree').get_by_role('button',name='Move 2, White, Nf3',exact=True).click(button='right')
             page.get_by_role('button',name='Delete move and continuation (8 moves)',exact=True).click()
             assert page.evaluate('Caissa.state.parsed.root.children[0].children[0].children.map(n=>n.san)')==['Bc4']
             page.get_by_role('button',name='Save changes *',exact=True).click()

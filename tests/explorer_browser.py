@@ -171,18 +171,21 @@ with tempfile.TemporaryDirectory(prefix='caissa-explorer-') as data:
             page.fill('input[aria-label="Player"]', 'Ada')
             page.locator('input[aria-label="Player"]').dispatch_event('change')
             page.wait_for_selector('.tree-move')
-            names=lambda: page.evaluate(
-                '''()=>[...document.querySelectorAll('#tree-player-names option')].map(o=>o.value)''')
-            assert 'Ada' in names(),names()
+            # Suggestions come from the server as the name is typed.
+            offered=lambda: page.locator('[role=option]').all_inner_texts()
+            page.fill('input[aria-label="Player"]', 'ad')
+            page.locator('[role=option]',has_text='Ada').first.click()
+            assert page.input_value('input[aria-label="Player"]')=='Ada'
             elsewhere=page.evaluate('''async()=>{const c=await Caissa.api('collections');
                 return String(c.collections.find(x=>x.name==='Elsewhere').id);}''')
             page.locator('select[aria-label="Collection"]').first.select_option(elsewhere)
             # The suggestions follow the collection...
-            page.wait_for_function(
-                '''()=>{const o=[...document.querySelectorAll('#tree-player-names option')].map(x=>x.value);
-                        return o.includes('Zoya')&&!o.includes('Ada');}''')
-            # ...and a player with no games there is cleared rather than left reporting zero.
+            # ...so a player with no games there is cleared rather than left reporting zero.
             page.wait_for_function('''()=>!document.querySelector('input[aria-label="Player"]').value''')
+            page.locator('input[aria-label="Player"]').focus()
+            page.locator('[role=option]',has_text='Zoya').wait_for()
+            assert not any('Ada' in o for o in offered()),offered()
+            page.keyboard.press('Escape')
 
             # Flipping the board sticks, including after leaving and returning.
             def bottom_left():

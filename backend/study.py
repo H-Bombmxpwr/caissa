@@ -1,6 +1,7 @@
 """Position knowledge and portable study folders layered on the PGN library."""
 import json
 import os
+import re
 import threading
 from .chess import Chess
 from . import pgnutil
@@ -14,6 +15,14 @@ CREATE INDEX IF NOT EXISTS positions_game ON positions(game_id);
 -- Covers the position lookup, which reads the next move as well as the game: without
 -- it every game reaching a position is a separate fetch from the positions table.
 CREATE INDEX IF NOT EXISTS positions_hash_next ON positions(hash, game_id, next_san);
+-- Material balances a game settled into, for "show me rook endings". material_games
+-- marks the games already read, since a short game may have none to store.
+CREATE TABLE IF NOT EXISTS game_material (
+ signature TEXT NOT NULL, game_id INTEGER NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+ ply INTEGER NOT NULL, PRIMARY KEY(signature, game_id)) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS game_material_game ON game_material(game_id);
+CREATE TABLE IF NOT EXISTS material_games (
+ game_id INTEGER PRIMARY KEY REFERENCES games(id) ON DELETE CASCADE);
 CREATE TABLE IF NOT EXISTS pins (
  id INTEGER PRIMARY KEY, hash TEXT NOT NULL, fen TEXT NOT NULL,
  title TEXT NOT NULL, url TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '');
@@ -58,6 +67,40 @@ WHEN EXISTS (SELECT 1 FROM indexed_games WHERE game_id = OLD.game_id) BEGIN
 END;
 '''
 
+PIECES = 'QRBNP'
+
+
+def material_of(board):
+    """'KRPPvKRP' for a board: White's men, then Black's, strongest first."""
+    men = ''.join(board)
+    return ('K' + ''.join(p * men.count(p) for p in PIECES) + 'vK'
+            + ''.join(p * men.count(p.lower()) for p in PIECES))
+
+
+def settled(balances, signature, since, ply):
+    """Note a balance that outlived the exchange producing it, the first time it does."""
+    if signature and ply - since >= 2 and len(signature) - 1 <= MATERIAL_MEN:
+        balances.setdefault(signature, since)
+
+
+def material_sides(text):
+    """What a reader typed, as the two signatures it can match: either side may be White."""
+    halves = re.split(r'\s*(?:vs?\.?|:|-)\s*', str(text).strip().lower())
+    if len(halves) != 2:
+        raise ValueError('Write material as two sides, for example KRPP v KRP')
+    out = []
+    for half in halves:
+        letters = re.sub(r'[\s+]', '', half).upper()
+        if not re.fullmatch('K?[QRBNP]*', letters):
+            raise ValueError('Use the letters K Q R B N P, for example KRPP v KRP')
+        out.append('K' + ''.join(sorted(letters.replace('K', ''), key=PIECES.index)))
+    return out[0] + 'v' + out[1], out[1] + 'v' + out[0]
+
+
+# Fewer men than this and the balance describes an ending rather than an opening swap.
+MATERIAL_MEN = 18
+
+
 class Study:
     def __init__(self, library):
         self.library = library
@@ -93,18 +136,23 @@ class Study:
         pending = []
         def flush():
             with self.library._write_lock, db:
-                for game_id, signature, rows in pending:
+                for game_id, signature, rows, balances in pending:
                     current = db.execute('SELECT signature FROM games WHERE id=?', (game_id,)).fetchone()
                     if not current or current[0] != signature:
                         continue  # An edit or deletion during replay must not get a stale index.
                     db.execute('DELETE FROM positions WHERE game_id=?', (game_id,))
                     db.executemany('INSERT INTO positions VALUES (?,?,?,?)', rows)
+                    db.execute('DELETE FROM game_material WHERE game_id=?', (game_id,))
+                    db.executemany('INSERT OR IGNORE INTO game_material VALUES (?,?,?)',
+                                   [(sig, game_id, ply) for sig, ply in balances.items()])
+                    db.execute('INSERT OR IGNORE INTO material_games VALUES (?)', (game_id,))
             pending.clear()
         try:
             ids = [r[0] for r in db.execute('''SELECT g.id FROM games g
                 WHERE (g.collection_id=? OR g.id IN
                     (SELECT game_id FROM game_collections WHERE collection_id=?))
-                AND NOT EXISTS (SELECT 1 FROM positions p WHERE p.game_id=g.id)''',
+                AND NOT (EXISTS (SELECT 1 FROM positions p WHERE p.game_id=g.id)
+                         AND EXISTS (SELECT 1 FROM material_games m WHERE m.game_id=g.id))''',
                 (collection_id, collection_id))]
             self.state['total'] = len(ids)
             for game_id in ids:
@@ -113,12 +161,18 @@ class Study:
                     pgn = self.library.game_pgn(game_id)
                     game = Chess(pgnutil.headers(pgn).get('FEN') or Chess().fen())
                     moves = pgnutil.moves(pgn)
-                    rows = []
+                    rows, balances = [], {}
+                    balance, since = material_of(game.board), 0
                     for ply in range(len(moves) + 1):
                         rows.append((game.key(), game_id, ply, moves[ply] if ply < len(moves) else None))
                         if ply < len(moves):
                             game.move(moves[ply])
-                    pending.append((game_id, signature, rows))
+                            if 'x' in moves[ply] or '=' in moves[ply]:
+                                settled(balances, balance, since, ply + 1)
+                                balance, since = material_of(game.board), ply + 1
+                    # The balance a game ends on was reached however briefly it stood.
+                    settled(balances, balance, since, since + 2)
+                    pending.append((game_id, signature, rows, balances))
                     if len(pending) >= 25:
                         flush()
                 except (ValueError, TypeError):

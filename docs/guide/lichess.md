@@ -21,7 +21,7 @@ tab carries a green dot so you can see the connection without opening the tab.
 
 Being connected also changes what the rest of Caissa asks you for:
 
-- **Online & imports → Your online games** fills in your username and stops asking for a
+- **Import & sync → Fetch any player’s games** fills in your username and stops asking for a
   token at all — it says which account it will import as and uses the stored token.
 - **Player lab → My prep** fills in your username the same way.
 - Anywhere a lichess username is wanted, it is already filled in; typing over it is
@@ -37,11 +37,23 @@ Being connected also changes what the rest of Caissa asks you for:
 > A token that has been revoked on lichess's side shows as disconnected with the reason,
 > rather than looking connected and failing on use.
 
-## Importing studies
+## All your studies at once
 
-**Import my studies** — from the account card, or from **Import games → lichess
-studies** — lists every study lichess will show your token, newest first, with
-checkboxes.
+**My lichess studies**, on **Import & sync** and **Study folders**, brings in every study on your
+account, private and unlisted ones included. If the account is not connected yet, the same card
+takes the token. Each study becomes its own collection, filed in a **Lichess studies** folder, and a
+chapter opens from the side its author chose.
+
+Run it again, or tick **Keep them in step with lichess**, and only studies that changed are read:
+
+- new chapters are added and changed ones updated in place
+- a chapter you have edited in Caissa is left exactly as you made it
+- nothing is ever sent back to lichess, and nothing you delete there is deleted here
+
+## Choosing studies
+
+**Choose studies…** lists every study lichess will show your token, newest first, with
+checkboxes. Use it to pool several studies in one collection or build a repertoire from them.
 
 **Save chapters into** decides the filing. The default, *a collection per study named
 after it*, is almost always what you want: pick a study called "john games" and you get a
@@ -63,6 +75,23 @@ A study that cannot be read — revoked access, or a chapter that exports nothin
 reported by name and does not stop the others from importing. The whole import is one
 undoable batch, listed under **Recent imports**.
 
+## Keeping accounts up to date
+
+Your linked account sits in the top corner of every page, with whether its games are up to date,
+syncing, waiting or in trouble. Open it to see games and studies separately, and to **Sync now**. If it
+says **Games not syncing**, the account is connected but nothing fetches its games: choose **Keep my games
+up to date** there.
+
+**Import & sync → My accounts** saves any lichess or chess.com account by name. For
+lichess, Caissa offers to connect your account first: your own games then arrive at up to 60 a second
+instead of 25. **Import without connecting** skips that. The first sync brings in the games you ask for, every later one only what was played
+since, and it can run by itself while Caissa is open. Each account shows when it last synced
+and what arrived.
+
+The auto-import below is the older, lichess-only version of the same idea and needs a
+connected account. Use one or the other: running both is harmless, since duplicates are
+recognised, but pointless.
+
 ## Importing games automatically
 
 **Settings → lichess account → Import my games as they are played** puts new games into
@@ -83,7 +112,7 @@ been played since it last looked, and files the answer.
 >
 > The window starts from the moment you enable it. Pulling in a decade of blitz because
 > somebody ticked a box is not a welcome surprise, so history stays a deliberate act —
-> use **Import games → Your online games** for that.
+> use **Import & sync → Fetch any player’s games** for that.
 
 Three details worth knowing:
 
@@ -92,7 +121,7 @@ Three details worth knowing:
   game id.
 - **A failed check does not move the window forward.** If your connection drops, the next
   check asks for the same period again rather than skipping it.
-- **Every run is an undoable batch**, listed under **Import games → Recent imports** as
+- **Every run is an undoable batch**, listed under **Import & sync → Recent imports** as
   "Auto-import from lichess", so a run that brought in something you did not want can be
   taken back like any other import.
 
@@ -101,14 +130,18 @@ closes. It never runs without a connected account.
 
 ## Importing your games
 
-**Import games → Your online games** takes a username and a maximum, or tick **Import
+**Import & sync → Fetch any player’s games** takes a username and a maximum, or tick **Import
 every game on the account** for the lot. There is no ceiling on that: the export is
 streamed and written in batches rather than held in memory, progress is reported in the
 corner of the window, and the whole thing is one undoable batch. An active account can be
 tens of thousands of games and several minutes of download.
 
-If your account is connected the stored token is used automatically, which raises the
-rate limits lichess applies.
+If your account is not connected, Caissa offers that first. Once it is, the stored token is used
+automatically. lichess sends your own games at up to 60 a second with a token, another player's at 30,
+and either at 25 without one.
+
+lichess allows one download at a time, so studies asked for during a game import wait for it, say so,
+and then start by themselves.
 
 All lichess requests go through one throttled queue in the server: one request at a time,
 with a shared cooldown after a `429`. Clicking "load" repeatedly cannot make it worse.

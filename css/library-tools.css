@@ -10,7 +10,7 @@
 .panel .pdf-reader{height:60vh}.pdf-controls .field{margin-top:8px}.pdf-controls input[type=number]{width:100px}
 .book-move{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--border);padding:10px 0}
 .book-move small{color:var(--text-dim)}.game-ending{padding:12px;border-top:1px solid var(--border);margin-top:14px}.move-note{white-space:pre-wrap}
-.reader-window #workspace{display:block}.reader-window .sidebar,.reader-window .desk-top{display:none}.reader-window .desk-body{padding:0;max-width:none}.reader-window .pdf-reader{height:calc(100vh - 160px)}
+.reader-window #workspace{display:block}.reader-window .desk-body{padding:0;max-width:none}.reader-window .pdf-reader{height:calc(100vh - 160px)}
 .games th,.games td{padding:10px!important}.games thead{position:sticky;top:0;z-index:1}.table-scroll{max-height:75vh}
 .local-facts{border-bottom:1px solid var(--border);padding-bottom:12px}.local-facts p{font-size:12px}
 .analysis-grid{grid-template-columns:minmax(260px,var(--board-size,1fr)) minmax(0,1.5fr)}

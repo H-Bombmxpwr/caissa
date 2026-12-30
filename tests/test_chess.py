@@ -44,6 +44,24 @@ class MoveTests(unittest.TestCase):
         with self.assertRaises((ValueError, TypeError)):
             game.move("e5")
 
+    def test_plain_san_agrees_with_the_full_move_list(self):
+        """The shortcut for ordinary SAN must accept and refuse just what the long way does."""
+        for name, fen, _ in PERFT:
+            legal = Chess(fen).legal()
+            for move in legal:
+                want = Chess(fen)
+                san = want.san(move, legal)
+                want.push(move)
+                got = Chess(fen)
+                with self.subTest(position=name, san=san):
+                    self.assertEqual(got.move(san), san)
+                    self.assertEqual(got.fen(), want.fen())
+        pinned = "4r2k/8/8/8/8/8/4N3/N3K3 w - - 0 1"       # the e2 knight may not move
+        self.assertEqual(Chess(pinned).move("Nc2"), "Nc2")
+        for refused in ("Nc3", "Nd4", "Nac2"):
+            with self.assertRaises(ValueError):
+                Chess(pinned).move(refused)
+
     def test_en_passant_and_castling(self):
         game = Chess("k7/8/8/3pP3/8/8/8/K6R w K d6 0 2")
         self.assertEqual(game.move("exd6"), "exd6")

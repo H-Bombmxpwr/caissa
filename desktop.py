@@ -62,6 +62,27 @@ class DesktopSettings:
             handle.write(str(text))
         return {'saved':True,'path':path}
 
+    def save_backup(self, name):
+        """Copy a finished backup wherever the reader wants it kept."""
+        import shutil
+        import webview
+        from backend.backup import FOLDER, NAME
+        source = os.path.join(self.data_dir, FOLDER, str(name))
+        if not NAME.fullmatch(str(name)) or not os.path.isfile(source):
+            return {'error': 'That backup is not there any more.'}
+        choice = self._window.create_file_dialog(webview.FileDialog.SAVE, save_filename=name,
+                                                 file_types=('Caissa backup (*.zip)',))
+        if not choice:
+            return {'cancelled': True}
+        path = choice if isinstance(choice, str) else choice[0]
+        if not path.lower().endswith('.zip'):
+            path += '.zip'
+        try:
+            shutil.copyfile(source, path)
+        except (OSError, shutil.SameFileError) as err:
+            return {'error': str(err)}
+        return {'saved': True, 'path': path}
+
     def open_book(self, book_id):
         """A separate native reading window can be moved to another monitor."""
         import webview

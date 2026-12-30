@@ -33,8 +33,10 @@ class Filters:
 
     def __init__(self, player=None, color=None, collection=None, speed=None,
                  since=None, until=None, min_opponent_elo=None, max_opponent_elo=None,
-                 rated=None, kind=None):
-        self.player = (player or "").strip()
+                 rated=None, kind=None, names=None):
+        # A list of exact names is one person under several spellings: the reader.
+        self.names = [n for n in names or [] if n]
+        self.player = " / ".join(self.names) if self.names else (player or "").strip()
         self.color = color if color in ("w", "b") else None
         self.collection = collection
         self.speed = (speed or "").strip()
@@ -53,30 +55,34 @@ class Filters:
         """An expression naming the side the report is written from, and its params."""
         if not self.player:
             return "'w'", []
-        like = "%" + self.player + "%"
-        return ("CASE WHEN g.white LIKE ? THEN 'w' WHEN g.black LIKE ? THEN 'b' END",
-                [like, like])
+        test, params = self._is("g.white")
+        other, _ = self._is("g.black")
+        return "CASE WHEN %s THEN 'w' WHEN %s THEN 'b' END" % (test, other), params * 2
+
+    def _is(self, column):
+        """Whether a name column holds the player, and the params that asks for."""
+        if self.names:
+            return "%s IN (%s)" % (column, ",".join("?" * len(self.names))), list(self.names)
+        return column + " LIKE ?", ["%" + self.player + "%"]
 
     def opponent_elo_sql(self):
         if not self.player:
             return "g.black_elo", []
-        like = "%" + self.player + "%"
-        return ("CASE WHEN g.white LIKE ? THEN g.black_elo ELSE g.white_elo END", [like])
+        test, params = self._is("g.white")
+        return "CASE WHEN %s THEN g.black_elo ELSE g.white_elo END" % test, params
 
     def where(self):
         """Clauses and params common to every query in this module."""
         clauses, params = ["p.next_san IS NOT NULL"], []
         if self.player:
-            like = "%" + self.player + "%"
-            if self.color == "w":
-                clauses.append("g.white LIKE ?")
-                params.append(like)
-            elif self.color == "b":
-                clauses.append("g.black LIKE ?")
-                params.append(like)
+            white, mine = self._is("g.white")
+            black, _ = self._is("g.black")
+            if self.color:
+                clauses.append(white if self.color == "w" else black)
+                params.extend(mine)
             else:
-                clauses.append("(g.white LIKE ? OR g.black LIKE ?)")
-                params.extend([like, like])
+                clauses.append("(%s OR %s)" % (white, black))
+                params.extend(mine * 2)
         if self.collection:
             clauses.append("(g.collection_id = ? OR g.id IN "
                            "(SELECT game_id FROM game_collections WHERE collection_id = ?))")

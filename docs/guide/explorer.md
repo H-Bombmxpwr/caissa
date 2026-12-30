@@ -8,8 +8,10 @@ That player may be you. It may just as easily be Fischer, or whoever a collectio
 imported for — a database of one strong player's games read this way shows their
 repertoire, what it scored, and where it let them down.
 
-It opens on the **Collection tree**. Pick a collection, name a player, and walk the tree
-move by move. Every number is from that player's side of the board, so a 38% score is 38%
+It opens on **My openings**, the tree of your own games under every name and account
+[you said is yours](home.md#which-player-are-you). If some of them are not in the tree yet, one button
+adds them. **Collection tree** is the same view of anybody else: pick a collection, name a player,
+and walk the tree move by move. Every number is from that player's side of the board, so a 38% score is 38%
 for them, not for White. Leave the player box empty and the report reads from White's
 side, like a conventional database.
 
@@ -104,7 +106,7 @@ line to put it on the board.
 
 ## Reference databases
 
-The second tab is the conventional explorer: the bundled offline book, the indexed
+The third tab is the conventional explorer: the bundled offline book, the indexed
 collections read from White's side, and the lichess Masters and rated-games databases
 online.
 

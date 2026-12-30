@@ -16,6 +16,9 @@ uv run python -m unittest discover -s tests -p "test_*.py"
 | `test_workspace.py` | filters, sorting, deletion previews, import batches |
 | `test_storage.py` | storage relocation and restart persistence |
 | `test_chess.py` | the Python rules engine on the five standard perft positions |
+| `test_facelift.py` | combined sorts, bulk actions, duplicates, material search, account sync, puzzles |
+| `test_coach.py` | repertoire gaps, the weekly summary, backup and restore |
+| `test_training.py` | master games, suggestions, goals and streaks, study sync, books, own puzzles, rush, prep plan |
 | `test_library_tools.py` | books, the opening book, position library |
 | `test_facts_matching.py` | Wikipedia matching, including what it refuses to claim |
 | `test_analysis_quality.py` | annotation judgments |
@@ -51,6 +54,10 @@ uv run python tests\autoimport_browser.py
 uv run python tests\explorer_browser.py
 uv run python tests\deploy_browser.py
 uv run python tests\analysis_quality_browser.py
+uv run python tests\facelift_browser.py
+uv run python tests\training_browser.py
+uv run python tests\coach_browser.py
+uv run python tests\imports_browser.py
 ```
 
 `workbench_browser.py` checks board rendering against the rules engine, navigation,
@@ -58,7 +65,18 @@ shapes, panel layout and persistence, the live engine and its telemetry grid, th
 five-colour line palette, tablebase UI, annotation round-trips, import undo, filtered
 deletion, and the two smoke pages.
 
-It also runs `progress_browser_checks.py`: simulated import and indexing jobs
+`imports_browser.py` covers import progress, waiting imports and the token offer.
+
+`coach_browser.py` covers repertoire gaps, the weekly summary, playing from a position, and backups.
+
+`training_browser.py` walks Home, the whole tour, quick search, master games, the reader's own
+opening tree, books, Puzzle Rush, an endgame and study sync.
+
+`facelift_browser.py` checks the scrolling game list, sorts, chips, selection and keyboard,
+the evaluation graph and accuracy, learning from mistakes, a puzzle, an account sync with
+the network stubbed out, and that every page opens in the same frame.
+
+`workbench_browser.py` also runs `progress_browser_checks.py`: simulated import and indexing jobs
 verify unknown-total states, measured percentages, simultaneous corner cards,
 continued updates across tab changes, completion, errors, and dismissal.
 

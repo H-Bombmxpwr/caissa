@@ -332,6 +332,21 @@
     if (this.opts.onShapes) this.opts.onShapes(this.shapes.slice());
   };
 
+  /* A verdict on the move just played, pinned to the corner of its square. */
+  Board.prototype.setGlyph = function (key, symbol, kind) {
+    this.glyph = key ? { key: key, symbol: symbol, kind: kind } : null;
+    this._renderGlyph();
+  };
+  Board.prototype._renderGlyph = function () {
+    if (!this.glyph) { if (this.glyphEl) { this.glyphEl.remove(); this.glyphEl = null; } return; }
+    if (!this.glyphEl) { this.glyphEl = el('div', 'cg-glyph'); this.wrap.appendChild(this.glyphEl); }
+    const c = keyToCoords(this.glyph.key, this.opts.orientation);
+    this.glyphEl.textContent = this.glyph.symbol;
+    this.glyphEl.dataset.kind = this.glyph.kind || '';
+    this.glyphEl.style.left = (c[0] + 1) * 12.5 + '%';
+    this.glyphEl.style.top = c[1] * 12.5 + '%';
+  };
+
   Board.prototype.setHighlights = function (map, opts) {
     if (opts && opts.answer) this.answerHighlights = map || {};
     else this.customHighlights = map || {};
@@ -346,6 +361,7 @@
     const self = this;
     Object.keys(this.pieces).forEach(function (key) { self._place(self.pieces[key].el, key, false); });
     this._renderShapes();
+    this._renderGlyph();
   };
   Board.prototype.toggleOrientation = function () {
     this.setOrientation(this.opts.orientation === 'w' ? 'b' : 'w');

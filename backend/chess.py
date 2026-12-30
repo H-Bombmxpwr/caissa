@@ -11,6 +11,8 @@ OFFSETS = {'n': (-33, -31, -18, -14, 14, 18, 31, 33),
            'q': (-17, -16, -15, -1, 1, 15, 16, 17),
            'k': (-17, -16, -15, -1, 1, 15, 16, 17)}
 
+SAN = re.compile(r'([NBRQK]?)[a-h]?[1-8]?x?([a-h][1-8])([QRBN]?)')
+
 def square(name):
     return (8 - int(name[1])) * 16 + ord(name[0]) - 97
 
@@ -63,22 +65,31 @@ class Chess:
                          name(self.ep) if self.ep is not None else '-', str(self.half), str(self.full)])
 
     def attacked(self, target, by):
-        for src in range(128):
-            if src & 0x88:
-                continue
-            p = self.board[src]
-            if not p or color(p) != by:
-                continue
-            kind = p.lower()
-            offsets = ((-17, -15) if by == 'w' else (15, 17)) if kind == 'p' else OFFSETS[kind]
-            for step in offsets:
-                dst = src + step
-                while not dst & 0x88:
-                    if dst == target:
-                        return True
-                    if self.board[dst] or kind in 'pnk':
+        """Look outward from the target: a few short rays instead of every piece's moves."""
+        board = self.board
+        pawn, knight, bishop, rook, queen, king = 'PNBRQK' if by == 'w' else 'pnbrqk'
+        for step in ((17, 15) if by == 'w' else (-15, -17)):
+            src = target + step
+            if not src & 0x88 and board[src] == pawn:
+                return True
+        for step in OFFSETS['n']:
+            src = target + step
+            if not src & 0x88 and board[src] == knight:
+                return True
+        for steps, slider in ((OFFSETS['b'], bishop), (OFFSETS['r'], rook)):
+            for step in steps:
+                src = target + step
+                if src & 0x88:
+                    continue
+                if board[src] == king:
+                    return True
+                while not src & 0x88:
+                    p = board[src]
+                    if p:
+                        if p == slider or p == queen:
+                            return True
                         break
-                    dst += step
+                    src += step
         return False
 
     def check(self, side=None):
@@ -178,6 +189,46 @@ class Chess:
             self.restore(state)
         return result
 
+    def reaching(self, kind, dst):
+        """Legal moves of one kind of piece to one square; castling is not among them."""
+        board, white = self.board, self.turn == 'w'
+        piece = kind.upper() if white else kind
+        if board[dst] and color(board[dst]) == self.turn:
+            return []
+        sources = []
+        if kind == 'p':
+            step = -16 if white else 16
+            back = dst - step
+            if not board[dst]:
+                if not back & 0x88:
+                    if board[back] == piece:
+                        sources.append(back)
+                    elif not board[back] and dst >> 4 == (4 if white else 3) and board[back - step] == piece:
+                        sources.append(back - step)
+            if board[dst] or (dst == self.ep and not back & 0x88 and board[back] == ('p' if white else 'P')):
+                sources += [src for src in (back - 1, back + 1) if not src & 0x88 and board[src] == piece]
+        else:
+            for step in OFFSETS[kind]:
+                src = dst + step
+                while not src & 0x88:
+                    if board[src]:
+                        if board[src] == piece:
+                            sources.append(src)
+                        break
+                    if kind in 'nk':
+                        break
+                    src += step
+        result, side = [], self.turn
+        for src in sorted(sources):
+            state = self.snapshot()
+            self.push((src, dst, ''))
+            safe = not self.check(side)
+            self.restore(state)
+            if safe:
+                result += [(src, dst, promotion)
+                           for promotion in ('qrbn' if kind == 'p' and dst >> 4 in (0, 7) else ('',))]
+        return result
+
     def san(self, move, legal=None):
         src, dst, promo = move
         p = self.board[src].lower()
@@ -204,6 +255,18 @@ class Chess:
 
     def move(self, text):
         clean = re.sub(r'[+#?!]', '', text).replace('0', 'O').replace('=', '')
+        # Almost every move read from a file is plain SAN, which names its piece and square, so
+        # only the few moves that fit need checking. Anything else is matched the long way.
+        plain = SAN.fullmatch(clean)
+        if plain:
+            near = self.reaching((plain[1] or 'p').lower(), square(plain[2]))
+            for move in near:
+                if (plain[3] or '').lower() != move[2]:
+                    continue
+                san = self.san(move, near)
+                if clean == san.rstrip('+#').replace('=', ''):
+                    self.push(move)
+                    return san
         legal = self.legal()
         for move in legal:
             uci = name(move[0]) + name(move[1]) + move[2]
@@ -215,8 +278,7 @@ class Chess:
 
     def key(self):
         fields = self.fen().split()[:4]
-        if self.ep is not None and not any(self.board[m[0]].lower() == 'p' and m[1] == self.ep
-                                         for m in self.legal()):
+        if self.ep is not None and not self.reaching('p', self.ep):
             fields[3] = '-'
         return hashlib.sha256(' '.join(fields).encode()).hexdigest()[:32]
 

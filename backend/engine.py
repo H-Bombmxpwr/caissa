@@ -87,6 +87,12 @@ class Engine:
                 self.proc.wait(timeout=3)
             except Exception:                               # noqa: BLE001
                 self.proc.kill()
+        if self.proc:
+            for pipe in (self.proc.stdin, self.proc.stdout):
+                try:
+                    pipe.close()
+                except OSError:
+                    pass                         # already broken by the process going away
         self.proc = None
 
     def _send(self, command):
@@ -212,18 +218,50 @@ class LiveAnalysis:
         self.thread = None
         self.state = {'running': False, 'lines': [], 'id': None}
         self.monitor = None
+        self.idle = None
+
+    # Stepping through a game asks about a new position several times a second. Quitting
+    # and restarting Stockfish for each one spent most of that time loading its network,
+    # so the process stays up and is only told to stop searching.
+    IDLE_SECONDS = 300
+
+    def halt(self):
+        """End the current search and leave the engine ready for the next."""
+        if self.thread and self.thread.is_alive():
+            deadline = time.time() + 4
+            # A search that has not reached its "go" yet would miss a single stop.
+            while self.thread.is_alive() and time.time() < deadline:
+                try:
+                    self.engine._send('stop')
+                except (EngineError, OSError, ValueError):
+                    break
+                self.thread.join(timeout=0.05)
+            if self.thread.is_alive():
+                self.engine.stop()
+                self.thread.join(timeout=2)
+        self.state['running'] = False
+        if self.idle:
+            self.idle.cancel()
+        self.idle = threading.Timer(self.IDLE_SECONDS, self._rest)
+        self.idle.daemon = True
+        self.idle.start()
+
+    def _rest(self):
+        with self.lock:
+            if not self.state['running']:
+                self.engine.stop()               # nobody has looked for a while: free the memory
 
     def stop(self):
-        if self.thread and self.thread.is_alive():
-            self.engine.stop()
-            self.thread.join(timeout=4)
-        self.state['running'] = False
+        self.halt()
+        if self.idle:
+            self.idle.cancel()
+        self.engine.stop()
 
     def start(self, fen, multipv):
         import uuid
         with self.lock:
-            self.stop()
-            self.engine = Engine()
+            self.halt()
+            self.idle.cancel()
             self.engine.start()
             self.state = dict(id=uuid.uuid4().hex, fen=fen, running=True, lines=[])
             try:

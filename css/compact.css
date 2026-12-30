@@ -6,7 +6,6 @@
    buttons below the fold. Everything here gives that height back to the content. */
 
 /* ---- masthead and page heading ---------------------------------------------- */
-.desk-top{height:52px}
 .desk-body{padding-top:18px}
 .page-heading{align-items:center;margin-bottom:14px;gap:16px}
 .page-title{display:flex;align-items:baseline;gap:14px;min-width:0;flex-wrap:wrap}
@@ -15,14 +14,6 @@
 .library-summary strong{color:var(--text-strong);font-weight:600}
 .library-summary .sep{color:var(--border)}
 
-/* ---- sidebar groups ---------------------------------------------------------- */
-.module-nav{display:flex;flex-direction:column;gap:14px;margin-top:0}
-.nav-group{display:grid;gap:2px}
-.nav-group .nav-label{margin:0 0 4px}
-.module-nav button{padding:8px 13px}
-.module-nav button span{font-size:17px}
-.nav-group-end{border-top:1px solid #3a5548;padding-top:10px}
-.sidebar{gap:20px}
 
 /* ---- games table: column chooser --------------------------------------------- */
 .column-menu{position:relative}
@@ -65,3 +56,10 @@ table.games td.col-annotator .clip{max-width:140px}
 table.games .elo{color:var(--text-dim);font-size:11px;margin-left:2px}
 /* On a laptop the game list needs the width more than the preview does. */
 @media(min-width:951px) and (max-width:1600px){.library-grid{grid-template-columns:minmax(0,1fr) 255px}}
+
+/* ---- games table: headings that sort ------------------------------------------- */
+.sort-head{all:unset;cursor:pointer;white-space:nowrap}
+.sort-head:hover{color:var(--accent)}
+.sort-head:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+th[aria-sort=ascending] .sort-head:after{content:' ▲';font-size:9px}
+th[aria-sort=descending] .sort-head:after{content:' ▼';font-size:9px}

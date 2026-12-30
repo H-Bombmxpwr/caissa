@@ -24,41 +24,6 @@
     refresh(new URLSearchParams(location.search).get('book')).catch(e=>status.textContent=e.message);
     return {root,refresh,open:async id=>{await refresh(id);root.scrollIntoView({behavior:'smooth',block:'nearest'});}};
   }
-  async function booksView(content){
-    const {h,api,button,field,heading}=get();
-    const reader=pdfReader();
-    // The separate reading window is the same page with the chrome stripped off. The
-    // class has to be cleared as well as set, or the first visit traps every later one
-    // in a window with no sidebar and no bookshelf.
-    const readerOnly=new URLSearchParams(location.search).get('reader')==='1';
-    document.body.classList.toggle('reader-window',readerOnly);
-    if(readerOnly){content.append(reader.root);return;}
-    content.append(heading('Your chess bookshelf','Books','Keep PDFs with your library. Read here, beside analysis, or on another monitor.'));
-    const file=h('input',{type:'file',accept:'application/pdf,.pdf'}),title=h('input',{placeholder:'Book title'}),author=h('input',{placeholder:'Author (optional)'}),status=h('p',{role:'status'});
-    file.addEventListener('change',()=>{if(file.files[0])title.value=file.files[0].name.replace(/\.pdf$/i,'');});
-    content.append(h('section.card.card-pad',[field('Choose PDF',file),field('Title',title),field('Author',author),button('Add PDF',async()=>{
-      const selected=file.files[0];if(!selected)throw new Error('Choose a PDF');if(selected.size>128*1024*1024)throw new Error('Choose a PDF smaller than 128 MB');
-      status.textContent='Copying PDF into your library…';
-      try{const data=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result.split(',')[1]);r.onerror=()=>reject(new Error('Could not read PDF'));r.readAsDataURL(selected);});
-        const added=await api('books',{title:title.value,author:author.value,data});await reader.refresh(added.id);await refreshShelf();status.textContent='PDF saved with your library.';
-      }catch(e){status.textContent=e.message;throw e;}
-    },'primary'),h('p.muted',{text:'PDF copies and saved page numbers travel with your library. In Analysis → Panels, enable Books to read beside your board.'}),status]));
-    // The shelf is the answer to "what do I own?". The reader below it answers "show me
-    // this one" — the dropdown alone never showed the library, only the current choice.
-    const shelf=h('div.bookshelf');
-    content.append(h('section.card.card-pad',[h('h2',{text:'On your shelf'}),shelf]),reader.root);
-    async function refreshShelf(){
-      const {books}=await api('books');
-      if(!books.length){shelf.replaceChildren(h('p.muted',{text:'No books yet. Add a PDF above and it appears here.'}));return;}
-      shelf.replaceChildren(...books.map(b=>h('div.book-row',[
-        h('div.book-meta',[h('strong',{text:b.title}),
-          h('span',{text:b.author||'Unknown author'}),
-          h('small',{text:'Page '+b.page+' · added '+new Date(b.added_at*1000).toLocaleDateString()})]),
-        h('div.toolbar',[button('Read here',()=>reader.open(b.id)),
-          button('Separate window',()=>separateBook(b.id))])])));
-    }
-    await refreshShelf().catch(e=>shelf.replaceChildren(h('p.error-message',{text:e.message})));
-  }
   /* Arrows for whatever database is on screen.
 
      The board already draws two kinds of arrow: the ones you draw yourself and the
@@ -150,14 +115,16 @@
      strongest player in an imported collection. The score, the win/draw/loss bar and
      the trend all belong to that player. It reads the position index, so a collection
      must be indexed before it has anything to say. */
-  function openingReport(getFen,onMove,onLine,onArrows,prefill){
+  function openingReport(getFen,onMove,onLine,onArrows,prefill,mine){
     const {h,api,button,field,select}=get();
     let latest={fen:null,moves:[]};
+    // "Mine" is the same report about whichever names the reader said are theirs.
+    const who=data=>mine?'you':data.player;
     const arrows=arrowControls('tree-arrows',()=>draw());
     function draw(){if(onArrows)onArrows(latest.fen===getFen()?arrows.shapes(latest.fen,latest.moves):[]);}
     const collection=select([['','Every indexed collection']],'');
-    const names=h('datalist',{id:'tree-player-names'});
-    const player=h('input',{placeholder:'Player name, as it appears in the games',list:'tree-player-names',autocomplete:'off'});
+    const player=h('input',{placeholder:'Player name, as it appears in the games','data-suggest':'player',autocomplete:'off'});
+    player.suggestScope=()=>collection.value;      // names from the collection being read
     const colour=select([['','Both colours'],['w','As White'],['b','As Black']],'');
     const speed=select([['','Any time control'],['bullet','Bullet'],['blitz','Blitz'],
                         ['rapid','Rapid'],['classical','Classical'],['correspondence','Correspondence'],
@@ -180,7 +147,7 @@
 
     function params(extra){
       return new URLSearchParams(Object.entries({
-        collection:collection.value,player:player.value.trim(),color:colour.value,
+        collection:collection.value,player:mine?'':player.value.trim(),me:mine?'1':'',color:colour.value,
         speed:speed.value,rated:rated.value,since:since.value.trim(),until:until.value.trim(),
         min_opponent_elo:minElo.value,max_opponent_elo:maxElo.value,...(extra||{}),
       }).filter(([,v])=>v!==''&&v!=null));
@@ -197,13 +164,13 @@
       const t=data.totals;
       if(!t.games){
         summary.replaceChildren(h('p.muted',{text:data.player
-          ?'No indexed games by '+data.player+' reached this position with these filters.'
+          ?(mine?'None of your indexed games':'No indexed games by '+data.player)+' reached this position with these filters.'
           :'No indexed games reached this position. Name a player above, or index a collection below.'}));
         return;
       }
       summary.replaceChildren(
         h('div.tree-score',[h('strong',{text:pct(t.score_pct)}),
-          h('small',{text:(data.player?data.player+'’s score':'White’s score')+' from here'})]),
+          h('small',{text:(mine?'your score':data.player?data.player+'’s score':'White’s score')+' from here'})]),
         h('div.tree-counts',[
           h('div',[h('b',{text:t.games.toLocaleString()}),h('small',{text:'games'})]),
           h('div',[h('b',{text:t.wins}),h('small',{text:'won'})]),
@@ -230,7 +197,7 @@
               h('span',{text:m.games+' game'+(m.games===1?'':'s')+' · '+m.share_pct+'%'})]),
             resultBar(m)]),
           h('div.tree-figures',[h('b',{text:pct(m.score_pct),
-              title:'Score from '+(data.player||'White')+'’s side'}),
+              title:'Score from '+(mine?'your':(data.player||'White')+'’s')+' side'}),
             h('small',{text:[m.avg_opponent_elo?'vs '+m.avg_opponent_elo:'',
                              m.last_played?'last '+m.last_played.slice(0,4):''].filter(Boolean).join(' · ')})]),
         ]));
@@ -293,7 +260,6 @@
     async function suggest(){
       try{
         const data=await api('tree/players?'+new URLSearchParams({collection:collection.value,limit:60}));
-        names.replaceChildren(...data.players.map(p=>h('option',{value:p.name,label:p.games+' games'})));
         return data.players.map(p=>p.name);
       }catch(e){return [];}          // typing still works without suggestions
     }
@@ -303,8 +269,8 @@
       if(prefill&&prefill.collection&&d.collections.some(c=>String(c.id)===String(prefill.collection)))
         collection.value=String(prefill.collection);
       if(prefill&&prefill.player)player.value=prefill.player;
-      suggest();
-      if(prefill&&(prefill.collection||prefill.player))refreshAll();
+      if(prefill&&prefill.color)colour.value=prefill.color;
+      if(prefill&&(prefill.collection||prefill.player||prefill.color))refreshAll();
     }).catch(()=>{});
     collection.addEventListener('change',async()=>{
       shown={fen:null,sans:[]};
@@ -324,43 +290,50 @@
 
     const root=h('div',[
       h('div.card-pad',[
-        h('p.muted',{text:'One player’s games, scored from that player’s side of the board. Name the player below — yourself, or whoever the collection is of — and every figure reads as their result rather than White’s. Leave it empty to read the collection from White’s side. Needs an indexed collection.'}),
-        field('Collection',collection),names,field('Player',player),arrows.node,
-        h('div.toolbar',[field('Colour',colour),field('Time control',speed),field('Rated',rated)]),
-        h('div.toolbar',[field('From',since),field('Until',until)]),
-        h('div.toolbar',[field('Opponent rating from',minElo),field('Opponent rating to',maxElo)]),
-        summary]),
+        h('div.explorer-filters',[...(mine?[]:[field('Player',player),field('Collection',collection)]),field('Colour',colour),field('Time control',speed)]),
+        h('details.explorer-more',[h('summary',{text:'More filters'}),h('div.explorer-filters',[...(mine?[field('Collection',collection)]:[]),field('Rated',rated),
+          field('From',since),field('Until',until),field('Opponent rating from',minElo),field('Opponent rating to',maxElo)])]),
+        h('p.muted',{text:mine?'Your own games, scored from your side of the board.':'One player’s games, scored from that player’s side. Leave the name empty to read them from White’s side.'}),
+        summary,arrows.node]),
       h('div.divider'),h('div.card-pad',[h('div.eyebrow',{text:'Moves played from here'}),movesBody]),
       h('div.divider'),h('div.card-pad',[trendBody]),
       h('div.divider'),h('div.card-pad',[h('div.eyebrow',{text:'Where the points go'}),
         field('Only lines with',minGames),weakBody]),
     ]);
-    refreshAll();
+    // Read when its tab is opened: the explorer builds two of these and shows one.
     return {root,refresh:refreshAll,player,collection,listed:()=>shown,redraw:draw,
             clearArrows(){latest={fen:null,moves:[]};if(onArrows)onArrows([]);}};
   }
   async function openingView(content){
     const {h,button,heading}=get();let game=new Chess();const history=[];
-    content.append(heading('Walk the tree','Opening explorer','Browse a collection\u2019s openings move by move \u2014 what was played, how it scored, and where the points went. Reference databases are a tab away.'));
+    content.append(heading('Walk the tree','Opening explorer','Walk your own openings, any player\u2019s, or a reference database, move by move.'));
     const holder=h('div.board-holder'),board=new Board(holder,
       {viewOnly:false,orientation:ui.explorerOrientation?.()||'w'});
     const line=h('p');
     // Only the tab you are reading may draw on the board, so the arrows always belong
     // to the database named above them.
     const paint=owner=>shapes=>{if(showing===owner)board.setShapes(shapes,{book:true});};
+    const prefill=ui.explorerPrefill?ui.explorerPrefill():null;
     const panel=openingPanel(()=>game.fen(),play,paint('Reference databases'));
-    const report=openingReport(()=>game.fen(),play,replay,paint('Collection tree'),
-                               ui.explorerPrefill?ui.explorerPrefill():null);
-    // Two readings of the same board: the reference, and your own results.
+    const report=openingReport(()=>game.fen(),play,replay,paint('Collection tree'),prefill&&!prefill.me?prefill:null);
+    const own=openingReport(()=>game.fen(),play,replay,paint('My openings'),prefill?.me?prefill:null,true);
+    // Three readings of the same board: your own results, anybody's, and the reference.
+    const views={'My openings':own,'Collection tree':report,'Reference databases':panel};
+    const {names}=await ui.api('me/identity').catch(()=>({names:[]}));
+    const waiting=names.length?await ui.api('me/index').catch(()=>({games:0,collections:[]})):{games:0,collections:[]};
+    const ownPane=h('div',names.length?[...(waiting.games?[h('div.explorer-index',[h('p',{text:waiting.games.toLocaleString()+' of your games are not in the tree yet.'}),
+        button('Add them',async()=>{await ui.api('me/index',{});JobProgress.watch('index');App.toast('Adding your games in the background. Reopen this page when it finishes.');})])]:[]),own.root]
+      :[ui.askWho('This becomes the tree of your own games: what you play, how it scores, and which lines cost you points.')]);
+    const panes={'My openings':ownPane,'Collection tree':report.root,'Reference databases':panel.root};
     const tabs=h('div.context-tabs');
     const pane=h('div');
-    let showing='Collection tree';
+    let showing=prefill&&!prefill.me||!names.length&&!prefill?.me?'Collection tree':'My openings';
     function choose(name){showing=name;
       tabs.querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.textContent===name));
-      pane.replaceChildren(name==='Collection tree'?report.root:panel.root);
+      pane.replaceChildren(panes[name]);
       board.setShapes([],{book:true});
-      refresh();(name==='Collection tree'?report:panel).redraw();}
-    for(const name of ['Collection tree','Reference databases'])
+      refresh();views[name].redraw();}
+    for(const name of Object.keys(views))
       tabs.append(h('button',{type:'button',text:name,onclick:()=>choose(name)}));
     function play(input){const moved=game.move(input);if(!moved)throw new Error('Illegal book move');
       history.push(game.fen());played.push(moved.san);render();}
@@ -370,7 +343,7 @@
         history.push(fresh.fen());played.push(moved.san);}
       game=fresh;render();
     }
-    function refresh(){if(showing==='Collection tree')report.refresh();else panel.refresh();}
+    function refresh(){if(showing!=='My openings'||names.length)views[showing].refresh();}
     // Studying a Black repertoire from White's side is needlessly hard work, and the
     // choice is remembered so it survives leaving the module and coming back.
     function flip(){
@@ -405,7 +378,7 @@
       if(event.key==='Home')return replay([]);
       // Only act on a list that belongs to the position on the board; a reload in
       // flight means the answer for this position is not in yet.
-      const {fen,sans}=(showing==='Collection tree'?report:panel).listed();
+      const {fen,sans}=views[showing].listed();
       if(fen!==game.fen()||!sans.length)return;
       if(event.key==='ArrowRight'){const san=sans[Math.min(choice,sans.length-1)];choice=0;
         try{play(san);}catch(err){/* not legal from here after all */}return;}
@@ -422,9 +395,11 @@
     content.append(h('div.opening-grid',[h('div',[holder,line,h('div.toolbar.action-row',[
       button('Back a move',()=>replay(played.slice(0,-1)),'quiet'),button('Start again',()=>replay([]),'quiet'),
       button('Flip board',flip,'quiet'),h('span.action-gap'),
-      button('Analyze this position',()=>ui.analyzeFen(game.fen())),button('Open these games',()=>ui.browsePosition(game.fen()))]),
-      h('p.muted.key-hint',{text:'← back · → play the highlighted move · ↑ ↓ choose one · Home to the start'})]),h('section.card',[tabs,pane,indexControls(),h('p.card-pad.muted',{text:'Import PGNs from Master games or Online & imports, then index them. ChessBase CTG/CTB/CTO and Polyglot BIN files are not imported by this module.'})])]));
-    ui.resizeBoard(holder,'openingBoardSize');choose('Collection tree');render();
+      button('Analyze this position',()=>ui.analyzeFen(game.fen())),button('Play from here',()=>ui.sparFrom(game.fen())),button('Open these games',()=>ui.browsePosition(game.fen()))]),
+      h('p.muted.key-hint',{text:'← back · → play the highlighted move · ↑ ↓ choose one · Home to the start'})]),h('section.card',[tabs,pane,h('details.explorer-more.card-pad',[h('summary',{text:'Add another collection to the tree'}),indexControls()])])]));
+    ui.resizeBoard(holder,'openingBoardSize');choose(showing);
+    // Arriving about one opening means starting there, not at move one.
+    if(prefill?.moves)replay(prefill.moves);else render();
   }
   function localFacts(parsed){
     const {h}=get(),line=PGN.mainline(parsed.root);let captures=0,promotions=0,castles=0;
@@ -477,6 +452,6 @@
     const unfiled=state.collections.filter(c=>!state.assignments.some(a=>a.collection_id===c.id));
     tree.append(h('section.unfiled-collections',[h('h3',{text:'Unfiled collections · '+unfiled.length}),h('p.muted',{text:'These collections are at library level, outside study folders. Use Add collection on a folder to file one.'}),...unfiled.map(collection)]),h('section',[h('h3',{text:'Repertoires · separate practice library'}),button('Open repertoire lines and drills',actions.repertoire)]));return tree;
   }
-  window.LibraryTools={init(value){ui=value;},categories,pdfReader,booksView,openingPanel,openingReport,openingView,indexControls,localFacts,networkStatus,positionLibrary,studyTree};
+  window.LibraryTools={init(value){ui=value;},categories,pdfReader,separateBook,openingPanel,openingReport,openingView,indexControls,localFacts,networkStatus,positionLibrary,studyTree};
   for(const name of ['online','offline'])window.addEventListener(name,()=>document.querySelectorAll('.network-status').forEach(el=>el.textContent=name==='online'?'Online connection reported by this device.':'Offline: local library, PDFs and Stockfish still work.'));
 })();

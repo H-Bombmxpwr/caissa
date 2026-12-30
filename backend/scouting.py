@@ -233,6 +233,7 @@ class Scouting:
         catalogued.sort(key=lambda x: (-x['games'], x['opening']))
         weak = sorted([r for r in repertoire if r['games'] >= minimum], key=lambda r: (r['score_pct'], -r['games']))[:10]
         timed = [m for m in clocks if m['spent'] is not None]
+        plan = self.plan(catalogued, repertoire, minimum)
         repertoire, catalogued = repertoire[:40], catalogued[:40]
         mistakes = sorted(mistakes, key=lambda m: -m['loss'])[:100]
         thinks = sorted(timed, key=lambda m: -m['spent'])[:10]
@@ -247,6 +248,7 @@ class Scouting:
                     patterns=patterns, repertoire=repertoire, weakest_lines=weak, openings=catalogued,
                     games=catalogue, collection=int(query['collection']) if query.get('collection') else None,
                     suggested_line=weak[0] if weak else None,
+                    plan=plan,
                     accuracy=[dict(phase=k, moves=len(v), mean_cp_loss=round(sum(v)/len(v), 1)) for k, v in losses.items()],
                     clocks=dict(moves=len(clocks), low_time_moves=sum(m['clock'] < 30 for m in clocks),
                                 measured_thinks=len(timed), longest_thinks=thinks),
@@ -257,6 +259,36 @@ class Scouting:
                            'Clock time uses consecutive same-player clocks and simple base+increment controls.',
                            'Opening names come from the lichess CC0 opening index, applied to the moves actually played.',
                            'No population benchmark, theory departure or tactical motif is inferred.'])
+
+    @staticmethod
+    def plan(openings, lines, minimum):
+        """What to expect and what to aim for, for each colour the reader might have.
+
+        Built only from what the opponent has done often enough to count. The target is
+        the opening they score worst in among those they really play, which is a place to
+        look rather than a promise.
+        """
+        out = {}
+        for mine, theirs in (('w', 'b'), ('b', 'w')):
+            played = [o for o in openings if o['color'] == theirs and o['games']]
+            firsts = defaultdict(lambda: [0, 0.0])
+            # As Black their choice is the answer to your first move; as White it is their own.
+            for entry in played:
+                moves = entry['moves'][:2] if theirs == 'b' else entry['moves'][:1]
+                if len(moves) == (2 if theirs == 'b' else 1):
+                    cell = firsts[' '.join(moves)]
+                    cell[0] += entry['games']
+                    cell[1] += entry['games'] * (entry['score_pct'] or 0)
+            habits = [dict(moves=k.split(), games=v[0], score_pct=round(v[1] / v[0], 1)) for k, v in firsts.items()]
+            habits.sort(key=lambda h: -h['games'])
+            eligible = [o for o in played if o['games'] >= minimum]
+            target = min(eligible, key=lambda o: (o['score_pct'], -o['games'])) if eligible else None
+            avoid = max(eligible, key=lambda o: (o['score_pct'], o['games'])) if len(eligible) > 1 else None
+            deep = [r for r in lines if r['color'] == theirs and r['games'] >= minimum and len(r['moves']) >= 7]
+            out[mine] = dict(games=sum(o['games'] for o in played), habits=habits[:4], target=target,
+                             avoid=avoid if avoid is not target else None,
+                             line=min(deep, key=lambda r: (r['score_pct'], -r['games'])) if deep else None)
+        return out
 
     def drills(self, player):
         return [dict(r) for r in self.library.connect().execute('SELECT id,game_id,ply,fen,theme,due,interval,attempts,successes FROM scouting_drills WHERE player=? ORDER BY due,id', (player.strip().casefold(),))]

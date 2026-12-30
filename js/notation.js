@@ -1,14 +1,15 @@
 /* Ordered variation trees, with notes inside score-sheet cells. */
 (function(){
   const folded=new WeakMap();
-  window.Notation={render({h,root,current,jump,rows,nags,evalLabel,contextMenu}){
+  window.Notation={render({h,root,current,jump,rows,nags,evalLabel,contextMenu,register}){
     const view=h('div.notation-lines'),path=new Set(PGN.pathTo(current));
     function cell(node,prefix){
       const score=evalLabel(node.eval),drawings=node.shapes||[];
       const move=h('button'+(node===current?'.current':''),{type:'button',text:prefix+node.san+nags(node),onclick:()=>jump(node),'aria-current':node===current?'step':'false'});
       const fields=node.parent.fenAfter.split(' ');
       move.setAttribute('aria-label','Move '+fields[5]+', '+(fields[1]==='w'?'White':'Black')+', '+node.san+(nags(node)?', '+nags(node):''));
-      move.addEventListener('contextmenu',event=>{event.preventDefault();contextMenu(node);});
+      move.addEventListener('contextmenu',event=>{event.preventDefault();contextMenu(node,event);});if(register)register(node,move);
+      const mark=node.nags.find(v=>/^\$[1-6]$/.test(v));if(mark)move.dataset.nag=mark.slice(1);
       const item=h('span.move-cell',[h('span.move-token',[move,score?h('small.move-eval',{text:score,title:'Stored evaluation, White perspective'}):null])]);
       if(drawings.length)item.append(h('span.move-drawings',drawings.map(s=>h('span',{text:s.square?'○ '+s.square:'↗ '+s.from+'–'+s.to,style:{color:'var(--shape-'+s.brand+')'},title:s.brand+' '+(s.square?'circle':'arrow')}))));
       if(node.comment)item.append(h('span.move-note',{text:node.comment}));
@@ -27,7 +28,7 @@
           const details=h('details.variation',{open:path.has(alt)||(folded.has(alt)?!folded.get(alt):true)}),branch=h('div.variation-line');
           details.append(h('summary',{title:'Alternative to '+num+(white?'. ':'... ')+node.san,'aria-label':'Toggle variation '+num+(white?'. ':'... ')+alt.san},[h('span.branch-preview',{text:num+(white?'. ':'... ')+alt.san+' ...'})]),branch);
           branch.setAttribute('aria-label','Instead of '+num+(white?'. ':'... ')+node.san);
-          details.firstChild.addEventListener('contextmenu',event=>{event.preventDefault();contextMenu(alt);});
+          details.firstChild.addEventListener('contextmenu',event=>{event.preventDefault();contextMenu(alt,event);});
           details.addEventListener('toggle',()=>folded.set(alt,!details.open));
           line(alt,branch,depth+1);target.append(details);row=null;previousWhite=false;
         }

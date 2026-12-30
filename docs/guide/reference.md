@@ -17,9 +17,8 @@ across player and game metadata. **Clear filters** starts over. Bulk deletion us
 filters and shows a count and preview before confirmation.
 
 For example, choose Fischer, ECO E60–E99 and annotated games to find annotated King's Indian
-games already in your library. To obtain games first, use **Master games**. Its surname field
-suggests well-known players, names in your library and names from the cached PGN Mentor
-catalog. This is a helpful starting list, not an exhaustive list of everyone in Lichess Masters.
+games already in your library. To obtain games first, use **Master games**. Player,
+opening, tournament, annotator, team, tag and collection fields suggest values as you type.
 
 Study folders have categories: **Games to study**, **Chess studies**, **Opening examples**,
 **Model games**, **Endgames**, **Tactics**, and **Tournament preparation**. Change the category
@@ -49,12 +48,15 @@ labelled as such. Optional generated notes remain separately labelled; see the r
 
 ## Books beside the board
 
-Open **Books**, choose a PDF with the file picker, enter its title and optional author, and
-select **Add PDF**. Files up to 128 MB are copied into your library's `books` directory.
-Moving or replacing the original PDF afterward does not remove the library copy.
+Open **Books** and choose **Add PDFs**, or drop PDFs anywhere in the window. Files up to 128 MB are
+copied into your library's `books` directory. Moving or replacing the original afterward does not
+affect the library copy. **Edit** changes a title, author or page count, marks a book finished, or
+removes it from the shelf.
 
-Select a book to read it in the app. The **Page → Go to page** control saves a page number
-for that book; scrolling inside the PDF viewer does not update this bookmark automatically.
+Click a cover to read. The board beside the page is for following along: play moves, paste a FEN, or
+send the position to the analysis board. **Save note** keeps a note for the page and **Save with this
+position** keeps the board too, so clicking it later restores both. The page number at the top is your
+bookmark; scrolling inside the PDF viewer does not move it.
 In analysis, use **Panels → Books** to show the reader beside your board. Resize or move the
 panel with the existing panel controls. **Separate window** opens a dedicated reading window
 that you can move to a second monitor (a separate browser window/tab in browser mode).
@@ -209,7 +211,7 @@ search the whole position index, not just the initially displayed examples.
 - **Study folders → Collections** can delete a collection, with the choice of whether its
   PGN files go with it. A collection you delete stays deleted; only an empty library is
   given a starter one.
-- **Online & imports → Recent imports → Undo import** removes only games newly
+- **Import & sync → Recent imports → Undo import** removes only games newly
   added by that batch. Existing duplicates survive. History persists across restarts;
   partially completed archive imports can also be undone. Imports made before this
   feature have no batch history: use collection/date filters for those.

@@ -36,7 +36,7 @@ the same way.
 | Key | Move |
 | --- | --- |
 | ← / → | back one move / forward down the main line |
-| ↑ / ↓ | the previous / next sibling variation |
+| ↑ / ↓ | choose a continuation; with no branch ahead, the previous / next sibling variation |
 | Home / End | the start of the game / the end of this line |
 | mouse wheel over the board | forward and back |
 
@@ -106,8 +106,20 @@ panel never blocks the search.
 into the PGN:
 
 - `[%eval …]` on each move, shown as a chip beside it in the notation
-- `??`, `?` and `?!` glyphs where a move lost enough to earn one (300, 150 and 75
-  centipawns respectively), and only where the move carries no glyph already
+- `??`, `?` and `?!` glyphs where a move gave away enough of the win to earn one (15, 10 and
+  5 points of winning chance, using lichess's published formula), and only where the move
+  carries no glyph already. A slip in a game that is already decided is not called a blunder.
+
+Under the board you then get a graph of the game (click it to jump there), each side's
+accuracy, and counts of inaccuracies, mistakes and blunders; clicking a count steps through
+them. A game that already carries evaluations, such as one from lichess, shows all this at
+once without running the engine.
+
+### Learn from your mistakes
+
+**Learn from these mistakes** puts the board back before each one and asks for something
+better. Any move the engine finds about as good as its own counts, not only the first
+choice. Your tries are not added to the game.
 
 Nothing is written to disk until you choose **Save changes**.
 
@@ -137,6 +149,24 @@ The comment box writes into the PGN as you type. Arrows and circles you draw on 
 board are stored as `[%cal]` and `[%csl]` commands, the same ones lichess writes, so
 they survive a round trip through any other PGN reader.
 
+
+## Shortcuts and the move menu
+
+| Key | Does |
+| --- | --- |
+| ← → or `K` `J` | back, forward |
+| `Home` `End` or `0` `$` | start, end |
+| ↑ ↓ | choose a continuation |
+| `Space` | play the engine's best move |
+| `L` | live analysis on or off |
+| `A` | engine arrows on or off |
+| `F` | flip the board |
+| `C` | write a comment |
+| `?` | show this list |
+
+Right-click a move for its glyph, to promote it, to copy the moves up to it, or to delete
+from there. Hover over an engine line to see where it leads; click a move in it to play the
+line that far.
 
 ## Navigation and layout
 

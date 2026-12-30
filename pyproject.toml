@@ -1,7 +1,7 @@
 # Dependencies are managed with uv (https://docs.astral.sh/uv/).
 #
 #     uv sync                    the runtime, plus every development group below
-#     uv sync --no-dev           the two runtime packages and nothing else
+#     uv sync --no-dev           the runtime packages and nothing else
 #     uv run desktop.py          launch without activating anything
 #
 # uv.lock pins the exact resolution and is committed: it is what makes a checkout on
@@ -17,17 +17,13 @@ license = "GPL-3.0-or-later"
 authors = [{ name = "Hunter" }]
 
 # Everything the application itself needs. pywebview draws the desktop window (Edge
-# WebView2 on Windows); psutil measures the Stockfish process's CPU and memory.
+# WebView2 on Windows); psutil measures the Stockfish process's CPU and memory;
+# zstandard reads lichess' .zst files, the puzzle database and game dumps alike.
 dependencies = [
     "pywebview>=5.0",
     "psutil>=5.9",
+    "zstandard>=0.22",
 ]
-
-[project.optional-dependencies]
-# Reading lichess' .zst database dumps. Genuinely optional: the importers work without
-# it and say so by name when a .zst arrives, which is why this is an extra rather than
-# a plain dependency.
-zst = ["zstandard>=0.22"]
 
 [dependency-groups]
 test = ["playwright>=1.40"]

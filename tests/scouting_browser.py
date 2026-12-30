@@ -89,7 +89,8 @@ with tempfile.TemporaryDirectory(prefix='caissa-scout-') as data:
             page.evaluate("async()=>await Caissa.go('scouting')")
             page.get_by_label('Player',exact=True).fill('Alice')
             page.get_by_role('button',name='Build report',exact=True).click()
-            page.get_by_role('heading',name='Scouting report: Alice').wait_for()
+            # Opened afresh, the lab prepares for an opponent.
+            page.get_by_role('heading',name='Opponent prep: Alice').wait_for()
             # Open evidence and exercise the real board input.
             page.locator('.evidence-list .linkish').first.click()
             page.wait_for_selector('.analysis-board')
@@ -98,7 +99,10 @@ with tempfile.TemporaryDirectory(prefix='caissa-scout-') as data:
             wrap.focus()
             page.keyboard.press('ArrowRight')
             assert 'b1 white knight' in page.locator('.analysis-board .board-access').inner_text()
-            page.get_by_role('button',name='Read position',exact=True).filter(visible=True).first.click()
+            # The reading controls stay out of sight until the keyboard reaches them.
+            page.locator('.analysis-board .board-access button').focus()
+            expect(page.locator('.analysis-board .board-access')).to_have_css('position','static')
+            page.keyboard.press('Enter')
             assert 'White to move' in page.locator('.analysis-board .board-access').inner_text()
             page.get_by_label('Move in SAN').fill('d4')
             page.get_by_role('button',name='Play move',exact=True).click()

@@ -280,6 +280,15 @@ def slugify(name):
 
 
 class Library:
+    # Each import reports for itself: two can overlap, and one must not count for the other.
+    @property
+    def on_progress(self):
+        return getattr(self._local, "on_progress", None)
+
+    @on_progress.setter
+    def on_progress(self, report):
+        self._local.on_progress = report
+
     def __init__(self, data_dir):
         self.dir = os.path.abspath(data_dir)
         self.collections_dir = os.path.join(self.dir, "collections")
@@ -776,8 +785,13 @@ class Library:
             folder = os.path.join(self.collections_dir, slugify(info["name"]))
             if os.path.isdir(folder):
                 for entry in os.listdir(folder):
+                    # A game moved or handed to another collection is still read from here.
+                    rel = os.path.relpath(os.path.join(folder, entry), self.dir)
+                    if conn.execute("SELECT 1 FROM games WHERE path = ? LIMIT 1", (rel,)).fetchone():
+                        continue
                     os.remove(os.path.join(folder, entry))
-                os.rmdir(folder)
+                if not os.listdir(folder):
+                    os.rmdir(folder)
         return True
 
     def _pgn_path(self, collection_name):
@@ -952,6 +966,33 @@ class Library:
         "opening": "opening COLLATE NOCASE ASC, eco ASC",
     }
 
+    @classmethod
+    def order_by(cls, sort):
+        """The ORDER BY for "white", for "-date", or for several at once: "event,-elo".
+
+        A leading "-" is the same sort read from the other end, so a column heading can be
+        clicked twice; flipping every term lets one index serve both directions.
+        """
+        keys = [k for k in str(sort or "date").split(",") if k.lstrip("-") in cls.SORTS] or ["date"]
+        terms, used = [], set()
+        for position, key in enumerate(keys):
+            order = cls.SORTS[key.lstrip("-")]
+            if key.startswith("-"):
+                order = re.sub(r"\b(ASC|DESC)\b", lambda m: "DESC" if m.group(1) == "ASC" else "ASC", order)
+            parts = re.split(r",\s*(?![^()]*\))", order)
+            # Only the last sort keeps its own tie-breaks: earlier ones would settle
+            # every tie before the next column the reader asked for was consulted.
+            for part in (parts if position == len(keys) - 1 else parts[:1]):
+                column = re.sub(r"\s+(COLLATE NOCASE\s+)?(ASC|DESC)$", "", part)
+                if column not in used:
+                    used.add(column)
+                    terms.append(part)
+        if "id" not in used:
+            # Pages are fetched separately, so ties need a fixed order or a game could be
+            # listed on two of them. rowid follows any index, so this costs no sort.
+            terms.append("id " + terms[-1].rsplit(" ", 1)[1])
+        return ", ".join(terms)
+
     def search(self, query=None, collection=None, player=None, white=None, black=None,
                eco=None, result=None, opening=None, min_elo=None, year=None,
                sort="date", limit=100, offset=0, event=None, min_length=None, max_length=None, tag=None,
@@ -961,7 +1002,8 @@ class Library:
                date_from=None, date_to=None, source=None, category=None,
                white_min_elo=None, white_max_elo=None, black_min_elo=None, black_max_elo=None,
                kind=None, team=None, title=None, fide_id=None, source_title=None,
-               variation=None, event_type=None, event_date_from=None, event_date_to=None):
+               variation=None, event_type=None, event_date_from=None, event_date_to=None,
+               speed=None, material=None, count=None):
         where, params = [], []
         conn = self.connect()
         # When nothing but kind and collection narrows the search, the total is already
@@ -1219,25 +1261,52 @@ class Library:
                 # Each clause before ECO may have multiple parameters.
                 param_index = sum(clause.count('?') for clause in where[:index])
                 params[param_index] = eco.upper()
+        if speed:
+            wanted = [s for s in str(speed).split(',') if s]
+            where.append('speed IN (%s)' % ','.join('?' * len(wanted)))
+            params.extend(wanted)
+        if material:
+            from .study import material_sides
+            where.append('id IN (SELECT game_id FROM game_material WHERE signature IN (?,?))')
+            params.extend(material_sides(material))
         if position:
             from .chess import Chess
             where.append('id IN (SELECT game_id FROM positions WHERE hash=?)')
             params.append(Chess(position).key())
 
         clause = (" WHERE " + " AND ".join(where)) if where else ""
-        order = self.SORTS.get(sort, self.SORTS["date"])
-        if known_total is not None and len(where) == scoped_clauses:
+        order = self.order_by(sort)
+        if count == "none":
+            # The list asks for later pages of a search whose size it already knows, and
+            # counting a filtered search again costs as much as finding it.
+            total = None
+        elif known_total is not None and len(where) == scoped_clauses:
             total = known_total
         else:
             total = conn.execute("SELECT COUNT(*) FROM games" + clause, params).fetchone()[0]
+        if count == "only":
+            return {"total": total, "games": []}
+        source, values, page = "games" + clause, list(params), [int(limit), int(offset)]
+        if page[1] >= 1000:
+            # Everything before a deep page has to be stepped over, and stepping over whole
+            # rows costs ten times what stepping over index entries does. So the page's ids
+            # are found first, and the kind test is put as a set of ids: that one can be
+            # answered without opening the rows either.
+            inner = clause.replace("+collection_id NOT IN (", "id NOT IN (SELECT id FROM games WHERE "
+                                   "collection_id IN (", 1)
+            if inner != clause:
+                end = inner.index(")", inner.index("collection_id IN ("))
+                inner = inner[:end] + ")" + inner[end:]
+            source = "games WHERE id IN (SELECT id FROM games" + inner + " ORDER BY " + order + " LIMIT ? OFFSET ?)"
+            values, page = values + page, [-1, 0]
         rows = conn.execute(
             "SELECT id, collection_id, white, black, white_elo, black_elo, result, date, "
             "event, site, round, annotator, termination, has_annotations, eco, opening, ply_count, "
             "source, first_moves, added_at, signature, path, byte_offset, byte_length, "
             "event_date, event_type, white_team, black_team, white_title, black_title, "
             "white_fide_id, black_fide_id, source_title, variation "
-            "FROM games" + clause + " ORDER BY " + order + " LIMIT ? OFFSET ?",
-            params + [int(limit), int(offset)],
+            "FROM " + source + " ORDER BY " + order + " LIMIT ? OFFSET ?",
+            values + page,
         ).fetchall()
         games = [dict(r) for r in rows]
         memberships = self.collections_for([g["id"] for g in games])
@@ -1482,6 +1551,8 @@ class Library:
                     conn.execute('UPDATE games SET source_id=? WHERE id=?', (meta['source_id'], game_id))
             if conn.execute("SELECT 1 FROM sqlite_master WHERE name='positions'").fetchone():
                 conn.execute('DELETE FROM positions WHERE game_id=?', (game_id,))
+                conn.execute('DELETE FROM game_material WHERE game_id=?', (game_id,))
+                conn.execute('DELETE FROM material_games WHERE game_id=?', (game_id,))
             conn.commit()
         return True
 

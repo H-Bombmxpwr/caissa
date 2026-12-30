@@ -75,7 +75,8 @@ with tempfile.TemporaryDirectory(prefix='caissa-repertoire-') as data:
             assert [line['successes'] for line in data['lines']]==[0,1,1],data
             assert all(line['due']>0 for line in data['lines']),data
             # A part-finished session saves the lines it did complete, and only those.
-            card_menu('Drill all lines')
+            # Nothing is due now, so drilling everything has moved from the menu to the card itself.
+            page.get_by_role('button',name='Drill all lines',exact=True).click()
             play_move('e2','e4')
             expect(page.get_by_label('Moves played',exact=True)).to_contain_text('1... e5')
             play_move('g1','f3')

@@ -5,7 +5,7 @@
   window.ScoutingView = async function (content, ctx) {
     const {h, button, field, select, api, heading, openGame, analyzeFen, openExplorer} = ctx;
     content.append(heading('Understand the player','Player lab','Find recurring patterns, prepare for an opponent, and retest mistakes from your games.'));
-    const player=h('input',{placeholder:'Exact PGN name or online handle',value:''});
+    const player=h('input',{placeholder:'Name or online handle',value:'','data-suggest':'player',autocomplete:'off'});
     // Scouting somebody else is the obvious use, so it leads; turning the same report
     // on yourself is the same machinery read the other way round and is explained as such.
     const mode=select([['opponent','Opponent prep'],['self','My prep']],'opponent');
@@ -189,6 +189,7 @@
         ...(!report.analyzed_games?[h('p',{text:'No matching games. Names match exactly, ignoring case. Import games or check the name in your database.'})]:[])
       ]));
       output.replaceChildren(progress,...heads);
+      if(mode.value==='opponent'&&report.analyzed_games)output.append(planSection());
 
       /* ---------- what they play ---------- */
       const byColour=side=>report.openings.filter(o=>o.color===side).slice(0,5);
@@ -268,6 +269,7 @@
       output.append(h('article.scouting-print',[
         h('h1',{text:(mode.value==='opponent'?'Opponent prep: ':'My prep: ')+report.player}),
         h('p',{text:report.baseline.games+' completed games · '+pct(report.baseline.score_pct)+' score · '+(speed.value||'All time controls')+' · '+(since.value||'Any start date')+' to '+(until.value||'present')}),
+        ...(mode.value==='opponent'?[h('h2',{text:'Game plan'}),...['w','b'].flatMap(side=>planText(side).map(text=>h('p',{text})))]:[]),
         h('h2',{text:'Openings played'}),
         ...['w','b'].flatMap(color=>report.openings.filter(o=>o.color===color).slice(0,4).map(o=>h('p',{text:(color==='w'?'White: ':'Black: ')+(o.eco?o.eco+' ':'')+o.opening+' — '+o.games+' games, '+pct(o.frequency_pct)+' of that colour, '+pct(o.score_pct)+' score'}))),
         h('h2',{text:'Lines to investigate'}),
@@ -277,6 +279,25 @@
         ...report.mistakes.slice(0,3).map(m=>h('p',{text:label(m.game_id)+', move '+m.move+' '+m.san+': '+m.loss+' centipawns lost ('+m.phase+').'})),
         h('p',{text:'Local game evidence only. Wins count 1, draws ½. Minimum line sample: '+report.minimum_games+'. Selection and rating differences affect scores. Check suggested lines with the engine; no theory or population benchmark is inferred.'})
       ]));
+    }
+    /* ---------- the plan ---------- */
+    const played=moves=>moves.map((san,i)=>(i%2===0?(i/2+1)+'. ':'')+san).join(' ');
+    // The same few sentences on screen and on paper.
+    function planText(side){
+      const p=report.plan[side],me=side==='w'?'White':'Black',they=side==='w'?'Black':'White';
+      if(!p.games)return ['With '+me+': no games of theirs as '+they+' in this selection.'];
+      const out=['With '+me+', expect: '+p.habits.map(x=>played(x.moves)+' ('+Math.round(100*x.games/p.games)+'% of '+p.games+' games, they score '+x.score_pct+'%)').join('; ')+'.'];
+      if(p.target)out.push('Aim for: '+p.target.opening+'. They score '+pct(p.target.score_pct)+' in '+p.target.games+' games, their lowest among openings they really play.');
+      if(p.line)out.push('Look at: '+played(p.line.moves)+'. They score '+pct(p.line.score_pct)+' in '+p.line.games+' games.');
+      if(p.avoid)out.push('Be ready for their best: '+p.avoid.opening+' ('+pct(p.avoid.score_pct)+' in '+p.avoid.games+' games).');
+      if(!p.target)out.push('No opening has '+report.minimum_games+' games yet, so there is no target to suggest. Lower the minimum or fetch more games.');
+      return out;
+    }
+    function planSection(){
+      return section('Game plan',[h('p.muted',{text:'What to expect and what to aim for, from their results alone. Check a target line on the analysis board before you rely on it.'}),
+        h('div.plan-sides',['w','b'].map(side=>{const p=report.plan[side],moves=(p.line||p.target)?.moves;return h('article.plan-side',[h('h3',{text:'When you have '+(side==='w'?'White':'Black')}),
+          ...(moves?[thumbnail(startFen(moves),{orientation:side,title:'Put this on the analysis board',onClick:()=>analyzeFen(startFen(moves))})]:[]),
+          ...planText(side).map(text=>h('p',{text:text.replace(/^With (White|Black)[:,] /,'').replace(/^./,c=>c.toUpperCase())}))]);}))]);
     }
     // The position a named opening reaches, replayed from its own moves.
     function startFen(moves){

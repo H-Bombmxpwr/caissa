@@ -70,7 +70,8 @@ Import responses report `linked` alongside `added`, `duplicates` and `skipped`.
 **What was played**
 
 : `eco`, `eco_to`, `opening`, `variation`, `min_length`, `max_length`, `position` (a FEN,
-  matched through the position index).
+  matched through the position index), `material` (`KRPP v KRP`, same index), `speed`
+  (`bullet`, `blitz`, `rapid`, `classical`).
 
 **Where and when**
 
@@ -90,7 +91,16 @@ Import responses report `linked` alongside `added`, `duplicates` and `skipped`.
 **Order**
 
 : `sort` — `added`, `date`, `date_asc`, `event_date`, `event`, `round`, `elo`, `white`,
-  `black`, `eco`, `opening`, `result`, `annotator`, `length`.
+  `black`, `eco`, `opening`, `result`, `annotator`, `length`. Several may be joined with
+  commas, and a leading `-` reverses one: `white,-date`.
+
+**Paging a long list**
+
+: `count=none` skips the total and `count=only` returns nothing else, so the rows need not
+  wait for the count.
+
+`GET /api/games/duplicates` groups games saved more than once. `POST /api/games/bulk` acts on
+many games, named by `ids`, or by `filters` with an optional `except` list.
 
 | Method | Path | What it does |
 | --- | --- | --- |
@@ -184,12 +194,38 @@ a `machine` object with `cores`, `cpu_percent`, `cpu_mhz`, memory, `temperature_
 | `DELETE` | `/api/lichess/account` | forget the token |
 | `GET` | `/api/lichess/studies` | studies visible to the token (or to `?user=` without one) |
 | `POST` | `/api/lichess/studies` | `{studies: [{id, name}], collection, kind, as_repertoire, name, color}` — a blank `collection` files each study under its own name |
+| `GET` / `POST` / `PUT` | `/api/lichess/studies/sync` | progress and synced studies / start / `{automatic}` |
 | `GET` | `/api/lichess/autoimport` | the game watcher's settings and what it last did |
 | `PUT` | `/api/lichess/autoimport` | `{enabled, interval_minutes, collection, max_games, rated_only, index_after}` |
 | `POST` | `/api/lichess/autoimport` | check lichess now, whether or not the watcher is running |
 
 The token is never returned by any endpoint. `GET /api/settings/lichess_token` is
 refused with `403`.
+
+## The reader
+
+| Method | Path | What it does |
+| --- | --- | --- |
+| `GET` | `/api/me` | today's goals, streak, calendar, path and latest games |
+| `GET` / `PUT` | `/api/me/identity`, `/api/me/names` | which players are you — `{names}` |
+| `PUT` | `/api/me/goals` | `{daily, counts, rest_days, stage}` |
+| `POST` | `/api/me/did` | count practice — `{kind, count}` |
+| `GET` | `/api/me/progress` | ratings, accuracy and results — `speed`, `months` |
+| `GET` | `/api/me/account` | the linked account and how current its games and studies are |
+| `GET` | `/api/me/week` | one week beside the one before — `back` weeks, 0 for this one |
+| `GET` / `POST` | `/api/me/gaps` | replies the repertoires do not answer / `{ignore: id}` or `{restore: true}` |
+| `GET` / `POST` | `/api/backup` | progress, backups and any waiting restore / make one |
+| `GET` / `DELETE` | `/api/backup/file/<name>`, `/api/backup/<name>` | download / delete a backup |
+| `POST` | `/api/backup/restore`, `/api/backup/upload` | check a backup for the next launch — `{name}`, or the zip itself as `application/zip` |
+| `DELETE` | `/api/backup/restore` | cancel a waiting restore |
+| `GET` / `POST` | `/api/me/index` | your games not in the opening tree yet / add them |
+| `GET` / `POST` | `/api/me/endgames` | endgame results — `{id, won, moves}` |
+| `GET` | `/api/suggest` | field suggestions — `kind`, `q`, and `collection` for players |
+| `GET` | `/api/find` | everything matching `q` |
+| `GET` / `POST` | `/api/masters/fetch` | progress / fetch a master's games — `{player, opening, color, since, until}` |
+| `GET` | `/api/masters/lines`, `/api/masters/compare` | a player's main lines, and where yours leave them |
+| `GET` / `POST` | `/api/puzzles/rush` | a run of puzzles / record a score |
+| `GET` / `POST` | `/api/puzzles/mine/…` | puzzles from your games: `next`, `scan`, `stop`, `result` |
 
 ## Your own openings
 
@@ -201,7 +237,7 @@ from White's side.
 
 | Method | Path | What it does |
 | --- | --- | --- |
-| `GET` | `/api/tree/position?fen=…` | totals, per-move statistics and a per-year trend, from the player's side |
+| `GET` | `/api/tree/position?fen=…` | totals, per-move statistics and a per-year trend, from the player's side; `me=1` for your own names |
 | `GET` | `/api/tree/weakest` | the lines that cost the most points — `min_games`, `limit`, `max_ply` |
 | `GET` | `/api/tree/players` | the names that actually appear in a collection, for the player box |
 
@@ -228,8 +264,10 @@ numbered moves) and `moves` (the SAN list, so the line can be replayed), plus
 
 | Method | Path | What it does |
 | --- | --- | --- |
+| `GET` / `POST` | `/api/books/<id>/notes` | notes by page — `{page, note, fen}`; `DELETE …/notes/<note>` removes one |
+| `DELETE` | `/api/books/<id>` | remove a book, its notes and the library's copy of the PDF |
 | `GET` / `POST` | `/api/books` | list PDFs, or add one as base64 |
 | `GET` | `/api/books/<id>/file` | the PDF itself, with range requests |
-| `PUT` | `/api/books/<id>` | remember the page you are on |
+| `PUT` | `/api/books/<id>` | any of `page`, `pages`, `title`, `author`, `status` |
 | `GET` | `/api/sounds` | which sample sets are installed, and the events each covers |
 | `GET` / `PUT` | `/api/settings/<key>` | preferences; secret keys are refused |

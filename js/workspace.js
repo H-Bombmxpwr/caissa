@@ -61,16 +61,17 @@
     });
   }
   const kindLabel=k=>(KINDS.find(([id])=>id===k)||[,'Games'])[1];
-  // [view, icon, title, sidebar group]. Every icon is different: two views sharing the
-  // rook made the eye stop on the wrong one.
+  // [view, title, group]. The bar across the top holds the groups; the row under it holds
+  // the pages of the group you are in, so everything related is one click away.
   const modules = [
-    ['database','▤','Database','Library'],['masters','♛','Master games','Library'],['studies','▱','Study folders','Library'],
-    ['books','▥','Books','Library'],['imports','⇣','Online & imports','Library'],
-    ['analysis','♙','Analysis board','Study'],['openingbook','♖','Opening explorer','Study'],['repertoire','♧','Repertoire','Study'],
-    ['scouting','◎','Player lab','Study'],
-    ['tactics','♞','Tactics','Train'],['training','◉','Blindfold training','Train'],['computer','♟','Play computer','Train'],
-    ['settings','⚙','Settings','']];
-  let content, nav, crumb, board, preview, poll, liveTimer;
+    ['home','Today','Home'],['progress','Progress','Home'],['help','Help','Home'],
+    ['database','Database','Games'],['masters','Master games','Games'],['studies','Study folders','Games'],['imports','Import & sync','Games'],
+    ['analysis','Analysis board','Analysis'],['openingbook','Opening explorer','Analysis'],['repertoire','Repertoire','Analysis'],
+    ['scouting','Player lab','Analysis'],['books','Books','Analysis'],
+    ['tactics','Puzzles','Train'],['endgames','Endgames','Train'],['training','Blindfold','Train'],['computer','Play computer','Train'],
+    ['settings','Settings','']];
+  const groupOf=view=>(modules.find(m=>m[0]===view)||modules[0])[2];
+  let content, nav, groups, board, preview, poll, liveTimer;
   let engineQueue=Promise.resolve();
   async function api(path, body, method) {
     if(path==='engine/live'&&(body||method==='DELETE')){
@@ -311,7 +312,7 @@
   // collection they belong in. Archives need the server to read them from disk, which a
   // dropped file cannot offer, so those are pointed at the Imports page instead.
   function enableDropImport(){
-    const overlay=h('div.drop-overlay',{hidden:true},[h('div',[h('strong',{text:'Drop PGN files to import'}),h('span',{text:'You will choose the collection next.'})])]);
+    const overlay=h('div.drop-overlay',{hidden:true},[h('div',[h('strong',{text:'Drop PGN files or PDF books'}),h('span',{text:'Games go to a collection you choose. Books go on your shelf.'})])]);
     document.body.append(overlay);
     const carriesFiles=e=>[...(e.dataTransfer?.types||[])].includes('Files');
     let depth=0;
@@ -320,7 +321,9 @@
     window.addEventListener('dragover',e=>{if(carriesFiles(e))e.preventDefault();});
     window.addEventListener('drop',e=>{if(!carriesFiles(e))return;e.preventDefault();depth=0;overlay.hidden=true;
       const all=[...e.dataTransfer.files],pgns=all.filter(f=>/\.pgn$/i.test(f.name));
-      if(!pgns.length){App.toast(all.length?'Only .pgn files can be dropped. For ZIP, GZ, BZ2 or ZST archives use Online & imports → Archives.':'Nothing to import',6000);return;}
+      const pdfs=all.filter(f=>/\.pdf$/i.test(f.name));
+      if(pdfs.length&&!pgns.length){state.droppedBooks=pdfs;act(()=>go('books'))();return;}
+      if(!pgns.length){App.toast(all.length?'Only .pgn and .pdf files can be dropped. For ZIP, GZ, BZ2 or ZST archives use Import & sync → Archives.':'Nothing to import',6000);return;}
       if(state.view==='training')return;
       modal('Import '+(pgns.length===1?pgns[0].name:pgns.length+' PGN files'),(body,close)=>{
         const existing=h('datalist',{id:'drop-collections'},state.collections.filter(c=>(c.kind||'games')==='games').map(c=>h('option',{value:c.name})));
@@ -372,7 +375,7 @@
     if(info.overridden){choose.disabled=true;use.disabled=true;status.textContent='DATA_DIR controls this launch. Remove that override to choose a folder here.';}
     content.append(h('div',{style:{marginBottom:'25px'}},[card('Storage location',h('div.card-pad',[field('Current storage folder',path),h('p.muted',{text:'Games, studies, repertoires, settings, trainer progress, and cached data stay together in this folder. Choose an empty folder; Caissa copies everything on the next launch and retains the original as a backup.'}),
       ...(!bridge?.storage_info?[h('p.muted',{text:'The native folder picker is available in the desktop app. Browser launches use the saved folder too.'})]:[]),
-      h('div.toolbar',[reveal,choose,use,cancel]),selection,status]))]));
+      h('div.toolbar',[reveal,choose,use,cancel]),selection,status])),Coach.backupCard(shared())]));
   }
   async function deleteMatching(reload){
     const data=await api('games/delete-preview',{filters:state.filters});
@@ -452,8 +455,9 @@
   }
   function filterDialog(reload){modal('Find the games that matter',(body,close)=>{
     const f=state.filters,inputs={};
-    function text(key,label,extra){const el=h('input',Object.assign({value:f[key]||''},extra||{}));inputs[key]=el;return field(label,el);}
-    const player=h('input',{value:f.player||f.white||f.black||'',placeholder:'Fischer'});
+    function text(key,label,extra){const hint={white:'player',black:'player',event:'event',site:'site',annotator:'annotator',team:'team',source_title:'source_title',variation:'variation',tag:'tag'}[key];
+      const el=h('input',Object.assign({value:f[key]||''},hint?{'data-suggest':hint,autocomplete:'off'}:{},extra||{}));inputs[key]=el;return field(label,el);}
+    const player=h('input',{value:f.player||f.white||f.black||'',placeholder:'Fischer','data-suggest':'player',autocomplete:'off'});
     const colour=colourSelect(f.white?'white':f.black?'black':'');
     const outcome=outcomeSelect(f.outcome);
     const result=select([['','Any result'],'1-0','0-1','1/2-1/2','*'],f.result||'');
@@ -480,6 +484,8 @@
       text('tag','Tag'),
       h('div.toolbar',[text('added_from','Added on or after',{type:'date'}),text('added_to','Added on or before',{type:'date'})]),
       text('position','Position FEN (indexed positions)'),
+      text('material','Material, e.g. KRPP v KRP (indexed games, either colour)'),
+      field('Time control',inputs.speed=select([['','Any time control'],['ultrabullet,bullet','Bullet'],['blitz','Blitz'],['rapid','Rapid'],['classical','Classical'],['correspondence','Correspondence']],f.speed||'')),
       h('div.dialog-actions',[
         button('Clear all fields',()=>{state.filters={};state.offset=0;close();go('database');}),
         button('Cancel',close),
@@ -495,10 +501,6 @@
           for(const keep of ['collection','q','sort','kind'])if(f[keep]!==undefined)next[keep]=f[keep];
           state.filters=next;state.offset=0;close();return reload();},'primary')]));
   });}
-  // The PGN Mentor search that used to live here has been replaced by the reference
-  // base: searching ten million games you already have beats downloading one player's
-  // archive to find out whether it holds the line you wanted. The catalog route is
-  // still there for anyone pasting an archive URL into Online & imports.
   function applyPrefs() {
     Board.setPieceSet(state.prefs.pieceSet||'cburnett');
     for(const b of [board,preview,App.board])if(b)b.refreshPieceArt();
@@ -524,10 +526,23 @@
   }
   function newGame() {state.selected=null;state.parsed=PGN.parse('[Event "Study"]\n[White "White"]\n[Black "Black"]\n[Result "*"]\n\n*');state.node=state.parsed.root;state.dirty=false;activeBoard();}
   // A fresh board holding one position, for a line that belongs to no saved game.
-  function analyzeFen(fen){
+  function analyzeFen(fen,moves,opts={}){
     stashBoard();state.boards.splice(++state.boardIndex,0,makeBoard());adoptBoard(state.boardIndex);
     state.parsed=PGN.parse('[Event "Opening exploration"]\n[White "White"]\n[Black "Black"]\n[SetUp "1"]\n[FEN "'+fen+'"]\n[Result "*"]\n\n*');
-    state.node=state.parsed.root;state.selected=null;state.dirty=true;stashBoard();return go('analysis');
+    const g=new Chess(fen);let at=state.parsed.root;
+    for(const text of moves||[]){const moved=g.move(text);if(!moved)break;const n={san:moved.san,move:moved,parent:at,children:[],fenAfter:g.fen(),comment:null,nags:[],ply:at.ply+1};at.children.push(n);at=n;}
+    const tab=activeBoard();if(opts.repertoire)tab.repertoire=opts.repertoire;if(opts.orientation)tab.orientation=opts.orientation;if(opts.label)tab.label=opts.label;
+    state.node=opts.atEnd?at:state.parsed.root;state.selected=null;state.dirty=true;stashBoard();return go('analysis');
+  }
+  // Any position can be a game against Stockfish: a line to test, or a lost one to defend.
+  function sparFrom(fen){
+    const g=new Chess(fen);if(g.isCheckmate()||g.isDraw())throw new Error('The game is already over in this position.');
+    modal('Play from this position',(body,close)=>{
+      const side=select([['w','White'],['b','Black']],fen.split(' ')[1]),level=select(Array.from({length:11},(_,i)=>[String(i+1),'Level '+(i+1)]),String(ComputerPlay.level()));
+      body.append(h('p.muted',{text:(fen.split(' ')[1]==='w'?'White':'Black')+' is to move. Stockfish plays the other side, and you can start again from here as often as you like.'}),field('Play as',side),field('Computer level',level),
+        h('div.dialog-actions',[button('Cancel',close),button('Start',()=>{
+          if(ComputerPlay.playing()&&!confirm('This replaces the game you are playing against the computer. Save that one first if you want to keep it.'))return;
+          ComputerPlay.begin(fen,side.value,Number(level.value));close();return go('computer');},'primary')]));});
   }
   // A pasted FEN. Like opening a game, it takes over a tab with nothing in it and
   // leaves one holding work alone. A bare position has nothing to lose, so it is not
@@ -552,6 +567,7 @@
     state.selected=game;state.parsed=parsed;state.dirty=false;
     // A report points at one position in the game. Landing on move one and asking the
     // reader to find it again would waste the only thing the report knew.
+    if(/^(white|black)$/i.test(parsed.headers.Orientation||''))activeBoard().orientation=parsed.headers.Orientation[0].toLowerCase()==='b'?'b':'w';
     state.node=parsed.root;
     if(ply>0){let node=parsed.root;for(let i=0;i<ply&&node.children.length;i++)node=node.children[0];state.node=node;}
     stashBoard();
@@ -563,7 +579,7 @@
   // with several open.
   const PANELS=[['notation','Notation'],['engine','Stockfish · local analysis'],['tags','Game tags'],
     ['context','Position context'],['tablebase','Endgame tablebase'],['books','Books'],['openingbook','Opening book']];
-  const DEFAULT_LAYOUT={main:['notation','engine','tags'],side:['context','tablebase','books','openingbook'],hidden:['books','openingbook']};
+  const DEFAULT_LAYOUT={main:['engine','notation'],side:['context','tablebase','tags','books','openingbook'],hidden:['books','openingbook']};
   let boardSeq=0;
   function normalizeLayout(saved){
     const source=saved&&typeof saved==='object'?saved:DEFAULT_LAYOUT;
@@ -628,133 +644,63 @@
   }
   function renameActiveTab(){const strip=content.querySelector('.board-tabs');if(strip)renameTab(strip,state.boardIndex);}
   function newBoard(){stashBoard();state.boards.splice(++state.boardIndex,0,makeBoard());adoptBoard(state.boardIndex);return go('analysis');}
+  const lastIn={};
+  function showNav(view){
+    const group=groupOf(view);lastIn[group]=view;
+    groups.querySelectorAll('button').forEach(b=>{const on=b.dataset.group===group;b.classList.toggle('active',on);b.setAttribute('aria-current',on?'true':'false');});
+    nav.replaceChildren(...modules.filter(m=>group&&m[2]===group).map(([id,title])=>{const b=h('button'+(id===view?'.active':''),{type:'button',text:title,'aria-current':id===view?'page':'false',onclick:act(()=>go(id))});b.dataset.view=id;return b;}));
+    nav.hidden=!group;
+  }
+  // Every page gets an element of its own, so one still waiting for the server after you
+  // have moved on finishes in a page nobody is looking at.
+  function freshPage(view){const next=h('div.desk-body');next.dataset.view=view;content.replaceWith(next);content=next;}
   async function go(view) {
     if(state.analysisCleanup){state.analysisCleanup();state.analysisCleanup=null;}
     clearInterval(poll);clearTimeout(liveTimer);const ticket=++state.route;state.view=view;
     document.body.classList.toggle('training',view==='training');if(view!=='books')document.body.classList.remove('reader-window');document.getElementById('trainer').hidden=view!=='training';
-    nav.querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
-    crumb.textContent=(modules.find(m=>m[0]===view)||modules[0])[2];
+    showNav(view);
     if(view==='training'){App.go(App.current?App.current.id:App.levels[0].id);return;}
     if(App.cleanup){App.cleanup();App.cleanup=null;App.peek.end();}
-    content.dataset.view=view;location.hash='workspace/'+view;content.replaceChildren(h('p.muted',{text:'Opening your workspace…'}));
-    try {await refreshMeta();if(ticket!==state.route)return;content.replaceChildren();
+    location.hash='workspace/'+view;
+    // The board needs nothing from the server to be drawn, so changing boards is immediate.
+    if(view==='analysis'&&state.studyRoot!==undefined){
+      refreshMeta().catch(()=>{});freshPage(view);
+      try{await analysis();}catch(err){content.replaceChildren(h('div.view-error',[h('h2',{text:'Could not open this board'}),h('p.error-message',{text:err.message}),button('Try again',()=>go(view))]));}
+      return;
+    }
+    // The old view stays up until the new one can be drawn, but it is no longer live: its
+    // controls belong to a page being left. A loading line appears only if this is slow.
+    content.inert=true;
+    const slow=setTimeout(()=>{if(ticket===state.route)content.replaceChildren(h('p.muted',{text:'Opening your workspace…'}));},200);
+    try {try{await refreshMeta();}finally{clearTimeout(slow);}if(ticket!==state.route)return;freshPage(view);
       await ({computer:()=>{state.analysisCleanup=ComputerPlay.mount(content,{h,button,field,select,api,heading,resizeBoard,promote:choose=>modal('Promote pawn',(body,close)=>body.append(h('div.toolbar',['q','r','b','n'].map(p=>button(p.toUpperCase(),()=>{close();choose(p);}))))),analyze:pgn=>{stashBoard();state.boards.splice(++state.boardIndex,0,makeBoard());adoptBoard(state.boardIndex);state.parsed=PGN.parse(pgn);state.node=state.parsed.root;state.selected=null;state.dirty=true;stashBoard();return go('analysis');}});},scouting:()=>ScoutingView(content,{h,button,field,select,api,heading,openGame,go,card,empty,analyzeFen,
         // Hand the freshly built prep collection to the explorer instead of making
         // the reader find it in a drop-down again.
-        openExplorer:prefill=>{state.explorerPrefill=prefill||null;return go('openingbook');}}),database:database,analysis:analysis,repertoire:repertoires,masters:masters,imports:imports,studies:studies,tactics:tactics,settings:settings,books:()=>LibraryTools.booksView(content),openingbook:()=>LibraryTools.openingView(content)}[view]||database)();
-    }catch(err){if(ticket===state.route)content.replaceChildren(h('div.view-error',[h('h2',{text:'Could not open this view'}),h('p.error-message',{text:err.message}),button('Try again',()=>go(view))]));}
+        openExplorer}),database:database,analysis:analysis,repertoire:repertoires,masters:masters,imports:imports,studies:studies,tactics:tactics,settings:settings,books:()=>BooksView.mount(content,shared()),home:()=>Home.mount(content,shared()),progress:()=>Home.progress(content,shared()),help:()=>Guide.help(content),endgames:()=>EndgamesView.mount(content,shared()),openingbook:()=>LibraryTools.openingView(content)}[view]||(()=>Home.mount(content,shared())))();
+    }catch(err){if(ticket===state.route)content.inert=false;if(ticket===state.route)content.replaceChildren(h('div.view-error',[h('h2',{text:'Could not open this view'}),h('p.error-message',{text:err.message}),button('Try again',()=>go(view))]));}
   }
-  async function database() {
-    // The library totals are one line under the title rather than four tiles: they are
-    // worth a glance, not a quarter of the screen above the games themselves.
-    const summary=h('p.library-summary');
-    content.append(heading('Your chess, collected','Game database',summary,[
-      button('New study',()=>{if(state.dirty&&!confirm('Discard unsaved analysis?'))return;newGame();go('analysis');}),button('Name openings',async()=>{const r=await api('openings/classify',{});App.toast(r.checked?r.named+' of '+r.checked+' unnamed games identified':'Every game already names its opening',5000);if(r.named)await go('database');}),button('＋ Import games',()=>go('imports'),'primary')]));
-    // These are counts of the whole library, not of the current filter, so they have
-    // to be re-read whenever the library itself changes rather than on every table load.
-    let stats={games:0};
-    async function refreshStats(){const [fresh,reps]=await Promise.all([api('stats'),api('repertoires')]);stats=fresh;
-      const plural=(n,one,many)=>[h('strong',{text:Number(n).toLocaleString()}),' '+(n===1?one:many)];
-      const parts=[plural(fresh.games,'game','games'),plural(state.collections.length,'collection','collections'),
-        plural(reps.repertoires.length,'repertoire','repertoires'),plural(state.folders.length,'study folder','study folders')];
-      summary.replaceChildren(...parts.flatMap((p,i)=>i?[h('span.sep',{text:' · ','aria-hidden':'true'}),...p]:p));}
-    await refreshStats();
-    const q=h('input',{placeholder:'Search players, openings, events…',value:state.filters.q||'',type:'search','aria-label':'Search games'});
-    // A large library matches names from the start, so the box says so instead of
-    // quietly returning fewer results than the reader expects.
-    const searchNote=h('p.muted.search-note',{hidden:true,
-      text:'Names and tournaments match from the start; opening names match anywhere. Use Filters to search inside a name.'});
-    let timer;q.addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(()=>{state.filters.q=q.value;state.offset=0;loadGames();},250);});
-    const kind=select([...KINDS,['','Everything in the library']],state.filters.kind??'games',()=>{
-      state.filters.kind=kind.value;state.offset=0;
-      const chosen=state.collections.find(c=>String(c.id)===state.filters.collection);
-      if(chosen&&kind.value&&(chosen.kind||'games')!==kind.value)delete state.filters.collection;
-      cols.replaceChildren(...collectionOptions());cols.value=state.filters.collection||'';loadGames();});
-    const collectionOptions=()=>[h('option',{value:'',text:'All collections'}),
-      ...state.collections.filter(c=>!kind.value||(c.kind||'games')===kind.value).map(c=>h('option',{value:String(c.id),text:c.name+(kind.value?'':' · '+kindLabel(c.kind||'games'))}))];
-    const cols=select([['','All collections']],'',()=>{state.filters.collection=cols.value;state.offset=0;loadGames();});
-    cols.replaceChildren(...collectionOptions());cols.value=state.filters.collection||'';
-    const sort=select([['added','Recently added'],['date','Newest played'],['date_asc','Oldest played'],
-      ['event_date','Tournament date'],['event','Tournament name'],['round','Tournament and round'],
-      ['elo','Highest rated'],['white','White player'],['black','Black player'],['eco','ECO code'],
-      ['opening','Opening name'],['result','Result'],['annotator','Annotator'],['length','Longest games']],
-      state.filters.sort||'date',()=>{state.filters.sort=sort.value;loadGames();});
-    const rows=h('tbody'),count=h('span'),pager=h('div.pagination');
-    const filters=h('div.filters',[q,kind,cols,sort,...actions(button('Filters',()=>filterDialog(loadGames)),
-      [button('Clear filters',()=>{state.filters={};state.offset=0;return go('database');},'quiet')],
-      [['Index positions',()=>modal('Build the position index',(body,close)=>body.append(LibraryTools.indexControls(),button('Close',close)))],null,
-       ['Delete matching games',()=>deleteMatching(async()=>{await refreshStats();await loadGames();}),'danger']])]);
-    // The core columns fit a laptop screen without scrolling sideways; the rest are a
-    // click away in Columns and the choice is remembered with the other preferences.
-    // The internal game number is not a column: it identified nothing a reader knows.
-    const columns=[
-      ['white','White',true,g=>player(g,'white')],
-      ['white_elo','Elo W',false,g=>g.white_elo||'—'],
-      ['black','Black',true,g=>player(g,'black')],
-      ['black_elo','Elo B',false,g=>g.black_elo||'—'],
-      ['result','Result',true,g=>g.result],
-      ['moves','Moves',true,g=>Math.ceil(g.ply_count/2)],
-      ['opening','ECO / Opening',true,g=>{const o=openingLabel(g);return [o.eco,o.name,g.variation].filter(Boolean).join(' · ');}],
-      ['event','Tournament',true,g=>[g.event,g.white_team&&g.black_team?g.white_team+' v '+g.black_team:''].filter(Boolean).join(' · ')||'—'],
-      ['date','Date',true,g=>g.date||'Unknown'],
-      ['round','Round',false,g=>g.round||'—'],
-      ['annotator','Annotator',false,g=>g.annotator||'—'],
-      ['notes','Notes',false,g=>g.has_annotations?'Annotated':''],
-      ['collections','Collections',true,g=>collectionCell(g)],
-      ['added','Added',false,g=>new Date(g.added_at*1000).toLocaleDateString()],
-      ['id','Game no.',false,g=>g.id]];
-    // The rating rides after the name, small, unless its own column is switched on:
-    // two separate Elo columns were what pushed the table past a laptop's width.
-    function player(g,side){const name=[g[side+'_title'],g[side]].filter(Boolean).join(' '),elo=g[side+'_elo'];
-      const inline=elo&&!shown().some(c=>c[0]===side+'_elo');
-      return h('td.col-'+side,{title:name+(elo?' ('+elo+')':'')},[h('div.clip',[name,...(inline?[h('span.elo',{text:' '+elo})]:[])])]);}
-    const shown=()=>{const chosen=state.prefs.gameColumns;return columns.filter(c=>Array.isArray(chosen)?chosen.includes(c[0]):c[2]);};
-    const head=h('tr');const drawHead=()=>head.replaceChildren(...shown().map(c=>h('th',{text:c[1]})));drawHead();
-    let lastGames=[];
-    const columnMenu=h('details.column-menu',[h('summary.btn',{text:'Columns'}),h('div.column-menu-list',columns.map(c=>{
-      const box=h('input',{type:'checkbox'});box.checked=shown().includes(c);
-      box.addEventListener('change',act(async()=>{const keep=new Set(shown().map(s=>s[0]));box.checked?keep.add(c[0]):keep.delete(c[0]);
-        state.prefs.gameColumns=columns.filter(x=>keep.has(x[0])).map(x=>x[0]);drawHead();drawRows(lastGames);await savePrefs();}));
-      return h('label',[box,' '+c[1]]);}))]);
-    filters.append(columnMenu);
-    const table=h('div.table-scroll',[h('table.games',[h('thead',[head]),rows])]);
-    const list=h('section.card',[filters,searchNote,table,pager]);
-    const aside=h('div.library-aside.section-stack');
-    const previewBody=h('div.preview',[h('div.eyebrow',{text:'At the board'}),h('h3',{text:'Your next discovery'}),h('p.muted',{text:'Select a game to preview. Double-click to analyze.'})]);
-    const holder=h('div.board-holder');previewBody.append(holder);preview=new Board(holder,{viewOnly:true,animationMs:0});preview.setPosition(new Chess());applyPrefs();
-    const previewDetails=h('div');previewBody.append(previewDetails);aside.append(h('section.card',[previewBody]),h('section.note-card',[h('div.eyebrow',{text:'A connected workspace'}),h('h3',{text:'Follow the position.'}),h('p',{text:'Analyze a game, keep the critical line in your repertoire, and rehearse it without seeing the pieces.'}),button('Organize your studies',()=>go('studies'))]));
-    content.append(h('div.library-grid',[list,aside]));let request=0;
-    function drawRows(games){rows.replaceChildren();const visible=shown();
-      games.forEach(g=>{const row=h('tr',{tabindex:0,ondblclick:act(()=>openGame(g.id)),onkeydown:act(e=>{if(e.key==='Enter')return openGame(g.id);}),onclick:()=>{rows.querySelectorAll('tr').forEach(r=>r.classList.remove('selected'));row.classList.add('selected');showPreview(g);}},
-        visible.map(c=>{const value=c[3](g);return value instanceof Node?value:h('td.col-'+c[0],{title:String(value)},[h('div.clip',{text:value})]);}));rows.append(row);});}
-    async function loadGames(){const id=++request;const params=new URLSearchParams({kind:'games',...state.filters,limit:30,offset:state.offset});const data=await api('games?'+params);if(id!==request||state.view!=='database')return;
-      searchNote.hidden=!(data.narrow_text&&(state.filters.q||'').trim());
-      lastGames=data.games;drawRows(data.games);
-      if(!data.games.length)rows.append(h('tr',[h('td',{colspan:shown().length},[empty('Make room for your chess',stats.games?'Nothing here matches. '+(kind.value?'This lists '+kindLabel(kind.value).toLowerCase()+' only — switch the content list to look elsewhere.':'Widen or clear the filters.'):'Import a PGN or bring in your online games to start your library.',[button('Import games',()=>go('imports'),'primary')])])]));
-      count.textContent=data.total?`${state.offset+1}–${Math.min(state.offset+30,data.total)} of ${data.total.toLocaleString()} games`:'0 games';
-      const prev=button('← Previous',()=>{state.offset=Math.max(0,state.offset-30);return loadGames();});prev.disabled=state.offset===0;
-      const next=button('Next →',()=>{state.offset+=30;return loadGames();});next.disabled=state.offset+30>=data.total;
-      pager.replaceChildren(count,h('div.toolbar',[prev,next]));
-    }
-    let previewRequest=0;
-    async function showPreview(g){const id=++previewRequest;try{const {game}=await api('games/'+g.id);if(id!==previewRequest)return;const parsed=PGN.parse(game.pgn);const line=PGN.mainline(parsed.root);preview.setPosition(line[line.length-1]?.fenAfter||parsed.startFen);const shelves=collectionNames(game.collections?game:g);
-      previewDetails.replaceChildren(h('h3',{text:g.white+' — '+g.black}),h('p.muted',{text:g.event+' · '+g.date}),h('p',{text:'Result: '+g.result+(game.termination?' · '+game.termination:'')}),
-        h('p.muted',{text:shelves.length>1?'In '+shelves.length+' collections: '+shelves.join(', '):'In '+(shelves[0]||'no collection')}),
-        ...(line.at(-1)?.comment?[h('p',{text:line.at(-1).comment})]:[]),
-        h('div.toolbar',[button('Open analysis →',()=>openGame(g.id),'primary'),button('Collections…',()=>collectionsDialog(g,loadGames))]));}catch(err){App.toast(err.message);}}
-    await loadGames();
-  }
+  // What a page in a file of its own needs from here.
+  const openExplorer=prefill=>{state.explorerPrefill=prefill||null;return go('openingbook');};
+  function openPgn(pgn){stashBoard();const b=activeBoard();if(b.selected||b.dirty||b.parsed?.root.children.length)state.boards.splice(++state.boardIndex,0,makeBoard());adoptBoard(state.boardIndex);
+    state.parsed=PGN.parse(pgn);state.node=state.parsed.root;state.selected=null;state.dirty=false;stashBoard();return go('analysis');}
+  const shared=()=>({h,api,button,select,field,act,state,modal,heading,link,card,empty,openGame,openExplorer,openPgn,analyzeFen,readFen,go,savePrefs,applyPrefs,refreshMeta,resizeBoard,modules,
+    promote:choosePromotion,lichessStudies,setPreview:b=>{preview=b;}});
+  const database=()=>GamesView.mount(content,{h,api,button,select,field,act,state,modal,actions,heading,openGame,go,savePrefs,empty,kindLabel,KINDS,
+    openingLabel,collectionCell,collectionNames,collectionsDialog,deleteMatching,refreshMeta,filterDialog,applyPrefs,download,
+    indexControls:LibraryTools.indexControls,setPreview:b=>{preview=b;},
+    newStudy:()=>{if(state.dirty&&!confirm('Discard unsaved analysis?'))return;newGame();return go('analysis');}});
   async function analysis() {
     if(!state.parsed)newGame();
     stashBoard();
     const parsed=state.parsed, layout=activeBoard().layout;
     harvestCommands(parsed);
     const saveBtn=button(state.dirty?'Save changes *':'Save game',saveGame,'primary');
-    content.append(heading('Understand every move',parsed.headers.White+' — '+parsed.headers.Black,[parsed.headers.Event,parsed.headers.Date].filter(Boolean).join(' · ')||'An open board for your ideas',[
+    const head=heading('','',[parsed.headers.White,parsed.headers.Black].join(' — '),[
       ...actions(saveBtn,[button('Add to repertoire',addToRepertoire,'quiet'),button('Panels',panelDialog,'quiet')],
-        [['Board editor',boardEditor],['Rename board',renameActiveTab],['Export PGN',()=>download(serialize(parsed),'caissa-study.pgn')],null,
-         ['Reset board',()=>{if(state.dirty&&!confirm('Discard unsaved analysis and reset to the starting position?'))return;newGame();return go('analysis');},'danger']])]));
-    content.append(boardTabs());
+        [['Board editor',boardEditor],['Rename board',renameActiveTab],['Export PGN',()=>download(serialize(parsed),'caissa-study.pgn')],['Keyboard shortcuts',shortcuts],null,
+         ['Reset board',()=>{if(state.dirty&&!confirm('Discard unsaved analysis and reset to the starting position?'))return;newGame();return go('analysis');},'danger']])]);
+    // The tabs name the games, so they are the heading.
+    head.classList.add('board-heading');head.firstChild.replaceWith(boardTabs());content.append(head);
     const holder=h('div.board-holder'),moves=h('div.move-tree'),engineBody=h('div',[h('p.muted',{style:{padding:'16px'},text:'Analyze a position with your bundled Stockfish.'})]),contextBody=h('div.context-body');
     // Annotations belong to the game the moment they are typed; there is nothing to press.
     let commentTimer;
@@ -762,17 +708,18 @@
       oninput:()=>{const target=state.node,text=comment.value.trim();if((target.comment||'')===text)return;target.comment=text||null;markDirty();renderMoves();},onblur:()=>{harvestCommands(parsed);comment.value=state.node.comment||'';renderMoves();board.setShapes(state.node.shapes||[]);}});
     const nag=select([['','No annotation'],['$1','! Good move'],['$2','? Mistake'],['$3','!! Brilliant'],['$4','?? Blunder'],['$5','!? Interesting'],['$6','?! Inaccuracy']],'',
       ()=>{state.node.nags=nag.value?[nag.value]:[];markDirty();renderMoves();});
+    let contextTimer=null,contextDrawn=false;
     let live=false,evalRequest=0,contextRequest=0,liveId=null,livePoll=null,closed=false,latestLines=[],tbRequest=0;
     const resources=h('p.muted',{text:'Search and machine statistics appear during live analysis.'});
     const stats=h('div.engine-stats',{hidden:true});
     const arrows=h('input',{type:'checkbox',checked:state.prefs.bestArrows!==false,onchange:act(async()=>{state.prefs.bestArrows=arrows.checked;drawBest();await savePrefs();})});
     const colorLines=h('input',{type:'checkbox',checked:!!state.prefs.colorLines,onchange:act(async()=>{state.prefs.colorLines=colorLines.checked;await savePrefs();})});
-    const liveBox=h('input',{type:'checkbox',onchange:()=>{live=liveBox.checked;if(live)evaluate();else {clearTimeout(liveTimer);clearTimeout(livePoll);++evalRequest;liveId=null;api('engine/live',null,'DELETE').catch(()=>{});}}});
+    const liveBox=h('input',{type:'checkbox',onchange:()=>{live=liveBox.checked;if(live)evaluate();else stopLive();}});
     const pv=select(['1','2','3','4','5'],'3');
-    const rowsBox=h('input',{type:'checkbox',checked:state.prefs.moveRows===true,onchange:act(async()=>{state.prefs.moveRows=rowsBox.checked;renderMoves();await savePrefs();})});
+    const rowsBox=h('input',{type:'checkbox',checked:state.prefs.moveRows!==false,onchange:act(async()=>{state.prefs.moveRows=rowsBox.checked;renderMoves();await savePrefs();})});
     const contextTabs=h('div.context-tabs');['Library','Study','History','Facts'].forEach(t=>contextTabs.append(h('button',{text:t,onclick:()=>{state.context=t;renderContext();}})));
     const branches=h('div.branch-picker',{'aria-label':'Available continuations'});let branchIndex=0;
-    const controls=h('div.board-navigation',[button('⏮',()=>jump(parsed.root)),button('←',()=>jump(state.node.parent||state.node)),button('→',()=>jump(state.node.children[branchIndex]||state.node)),button('⏭',()=>{let n=state.node;while(n.children.length)n=n.children[0];jump(n);}),button('Flip',()=>{board.toggleOrientation();activeBoard().orientation=board.opts.orientation;})]);
+    const controls=h('div.board-navigation',[button('⏮',()=>jump(parsed.root)),button('←',()=>jump(state.node.parent||state.node)),button('→',()=>jump(state.node.children[branchIndex]||state.node)),button('⏭',()=>{let n=state.node;while(n.children.length)n=n.children[0];jump(n);}),button('Flip',flip)]);
     controls.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-label',['First position','Previous move','Next move','Last move','Flip board'][i]));
     // The position's FEN, and the place to paste one: Enter analyzes what is typed here.
     const fen=h('input.fen-input',{spellcheck:'false',autocomplete:'off','aria-label':'Position FEN. Paste a FEN and press Enter to analyze it.',
@@ -783,6 +730,12 @@
       [fen,h('button.btn',{type:'submit',text:'Analyze FEN',title:'Analyze the position in the FEN box'})]);
     const sanInput=h('input',{placeholder:'Enter a move, e.g. Nf3','aria-label':'Move in SAN'});
     const moveForm=h('form.toolbar',{onsubmit:act(e=>{e.preventDefault();play(sanInput.value);sanInput.value='';})},[sanInput,h('button.btn',{text:'Play move',type:'submit'})]);
+    // Lichess' bar: White's share of the board, filled from White's side of it.
+    const barFill=h('i'),barText=h('b'),evalBar=h('div.eval-bar',{role:'img','aria-label':'Evaluation'},[barFill,barText]);
+    const headline=h('strong.engine-score',{text:'–'}),depthNote=h('span.muted.engine-depth');
+    const progress=h('p.status-message.review-progress',{hidden:true,role:'status'});
+    let lesson=null,treeDirty=true;const moveButtons=new Map();
+    const review=Review.panel({h,button,root:parsed.root,headers:parsed.headers,jump:n=>jump(n),annotate:()=>annotate(),learn:color=>startLesson(color)});
     const tablebaseBody=h('div.card-pad');const tablebaseToggle=h('input',{type:'checkbox',onchange:()=>renderTablebase()});
 
     /* ---------- dockable panels ---------- */
@@ -798,7 +751,10 @@
         [button('Expand variations',()=>moves.querySelectorAll('details.variation').forEach(d=>d.open=true),'quiet'),
          button('Collapse variations',()=>moves.querySelectorAll('details.variation').forEach(d=>d.open=false),'quiet')],
         [['Remove branch',()=>{const n=state.node;if(!n.parent)return;if(!confirm('Remove this move and everything following it in this branch?'))return;n.parent.children=n.parent.children.filter(c=>c!==n);state.node=n.parent;markDirty();render();},'danger']])])])]),[h('label.toolbar',[rowsBox,'Score sheet rows'])]);
-    panel('engine','Stockfish · local analysis',h('div',[h('div.filters',[h('label.live-switch',[liveBox,h('span.switch-track',{'aria-hidden':'true'}),h('strong',{text:'Live analysis'})]),field('Lines',pv),button('Analyze',evaluate),h('label.toolbar',[arrows,'Best move arrows']),h('label.toolbar',[colorLines,'Color variations'])]),engineBody,h('details.engine-usage',[h('summary',{text:'Engine & system usage'}),stats,resources])]),[button('Annotate game',annotate)]);
+    panel('engine','Stockfish · local analysis',h('div',[h('div.engine-head',[h('label.live-switch',{title:'Keyboard: L'},[liveBox,h('span.switch-track',{'aria-hidden':'true'}),h('strong',{text:'Live analysis'})]),headline,depthNote]),
+      engineBody,
+      h('div.engine-options',[field('Lines',pv),h('label.toolbar',[arrows,'Best move arrows']),h('label.toolbar',[colorLines,'Color variations']),button('Analyze',evaluate,'quiet')]),
+      h('details.engine-usage',[h('summary',{text:'Engine & system usage'}),stats,resources])]),[button('Annotate game',annotate)]);
     const tagsBody=h('div.tags-list');
     panel('tags','Game tags',h('div.card-pad',[tagsBody,h('div.toolbar',[button('Edit tags',editTags),button('Delete game',deleteGame,'danger')])]));
     panel('context','Position context',h('div',[contextTabs,contextBody]));
@@ -813,9 +769,10 @@
     const tablebaseCard=built.tablebase.node;
     const dockMain=h('div.dock.dock-main'),dockSide=h('div.dock.dock-side'),dockWide=h('div.dock.dock-wide');
     const splitter=h('div.dock-splitter',{title:'Drag to divide the two columns'});
-    const grid=h('div.analysis-grid',[h('div.analysis-board',[
-      h('div.player-strip',[h('b',{text:parsed.headers.Black||'Black'}),h('span.muted',{text:parsed.headers.BlackElo||''})]),holder,
-      h('div.player-strip',[h('b',{text:parsed.headers.White||'White'}),h('span.muted',{text:parsed.headers.WhiteElo||''})]),controls,moveForm,h('div.toolbar',[button('Copy FEN',async()=>{await navigator.clipboard.writeText(state.node.fenAfter);App.toast('FEN copied');}),button('Clear arrows',()=>{board.setShapes([]);if(state.node.shapes){state.node.shapes=undefined;markDirty();renderMoves();}})]),h('p.muted',{text:'← / →: moves · ↑ / ↓: variations · Home / End: start / end · Wheel: moves · Right-drag or Shift-drag: arrow · Shift or Ctrl: red · Alt: blue · both: yellow · Click the board to clear · Ctrl+V: analyze a copied FEN'}),fenForm]),
+    const strip=(color)=>h('div.player-strip',{'data-side':color},[h('i.side-'+color),h('b',{text:parsed.headers[color==='w'?'White':'Black']||(color==='w'?'White':'Black')}),h('span.muted',{text:parsed.headers[color==='w'?'WhiteElo':'BlackElo']||''}),h('span.strip-clock')]);
+    const strips={w:strip('w'),b:strip('b')},above=h('div'),below=h('div');
+    const grid=h('div.analysis-grid',[h('div.analysis-board',[above,h('div.board-and-bar',[evalBar,holder]),below,controls,review.root,progress,
+      h('details.board-tools',{open:true},[h('summary',{text:'Position tools'}),h('div.toolbar',[moveForm,button('Games with this position',()=>{state.filters={position:state.node.fenAfter,kind:''};return go('database');}),button('Play from here',()=>sparFrom(state.node.fenAfter)),button('Copy FEN',async()=>{await navigator.clipboard.writeText(state.node.fenAfter);App.toast('FEN copied');}),button('Clear arrows',()=>{board.setShapes([]);if(state.node.shapes){state.node.shapes=undefined;markDirty();renderMoves();}})]),fenForm])]),
       h('div.analysis-panels',[dockWide,h('div.dock-columns',[dockMain,splitter,dockSide])])]);
     content.append(grid);
     function panelControls(id){
@@ -853,7 +810,7 @@
         const box=h('input',{type:'checkbox',checked:!layout.hidden.includes(id),onchange:()=>{
           if(box.checked)layout.hidden=layout.hidden.filter(x=>x!==id);
           else if(!layout.hidden.includes(id))layout.hidden.push(id);
-          applyLayout();}});
+          applyLayout();if(id==='context')renderContext();}});
         body.append(field(title,box));
       }
       body.append(h('div.dialog-actions',[button('Reset arrangement',()=>{Object.assign(layout,normalizeLayout(null));applyLayout();close();}),button('Done',close,'primary')]));
@@ -880,12 +837,39 @@
       if(JSON.stringify(node.shapes||[])===JSON.stringify(shapes))return;
       node.shapes=shapes.length?shapes:undefined;
       markDirty();renderMoves();
-    }});applyPrefs();resizeBoard(holder);
+    }});applyPrefs();resizeBoard(holder);placeStrips();
     let wheelAt=0;holder.addEventListener('wheel',e=>{e.preventDefault();if(!e.deltaY||Date.now()-wheelAt<100)return;wheelAt=Date.now();jump(e.deltaY>0?(state.node.children[0]||state.node):(state.node.parent||state.node));},{passive:false});
     pv.addEventListener('change',()=>{if(live)evaluate();});
-    function markDirty(){state.dirty=true;activeBoard().dirty=true;saveBtn.textContent='Save changes *';}
+    function markDirty(){treeDirty=true;state.dirty=true;activeBoard().dirty=true;saveBtn.textContent='Save changes *';}
+    function placeStrips(){const top=board.opts.orientation==='w'?'b':'w';above.replaceChildren(strips[top]);below.replaceChildren(strips[top==='w'?'b':'w']);evalBar.classList.toggle('flipped',top==='w');}
+    function flip(){board.toggleOrientation();activeBoard().orientation=board.opts.orientation;placeStrips();}
+    function stopLive(){live=false;liveBox.checked=false;clearTimeout(liveTimer);clearTimeout(livePoll);++evalRequest;liveId=null;api('engine/live',null,'DELETE').catch(()=>{});}
+    function shortcuts(){modal('Keyboard shortcuts',(body,close)=>body.append(h('dl.shortcut-list',[
+      ['← →  or  J K','Previous and next move'],['↑ ↓','Choose between variations'],['Home End  or  0 $','Start and end of the game'],['Space','Play the engine’s best move'],
+      ['L','Live analysis on or off'],['A','Best move arrows on or off'],['F','Flip the board'],['C','Write a comment'],['?','This list'],['Wheel on the board','Step through moves'],
+      ['Right-drag  or  Shift-drag','Draw an arrow · Shift or Ctrl red · Alt blue · both yellow'],['Right-click a move','Promote, annotate, copy or delete it'],['Ctrl+V','Analyze a copied FEN']]
+      .flatMap(([k,v])=>[h('dt',{text:k}),h('dd',{text:v})])),h('div.dialog-actions',[button('Close',close,'primary')])));}
+    // The engine's view of this position: live if it is looking, stored if it has looked.
+    function drawScore(){
+      const node=state.node,line=latestLines[0],sign=node.fenAfter.split(' ')[1]==='w'?1:-1;
+      const e=lesson?null:line?(line.mate!=null?{mate:line.mate*sign}:{cp:(line.cp||0)*sign}):Review.evalOf(node),win=Review.winPercent(e);
+      evalBar.classList.toggle('unknown',win===null);
+      if(win!==null){barFill.style.height=win+'%';evalBar.classList.toggle('black-ahead',win<50);barText.textContent=e.mate!=null?(e.mate===0?'#':'M'+Math.abs(e.mate)):Math.abs(e.cp/100).toFixed(1);}
+      const text=e?evalLabel(e).replace('-','−'):'–';headline.textContent=e?.mate===0?'#':text;evalBar.setAttribute('aria-label',e?'Evaluation '+(Review.label(e)||'even'):'Not evaluated');
+      depthNote.textContent=lesson?'':line?'depth '+line.depth:e?'stored':'';
+      engineBody.classList.toggle('stale',!line&&!!engineBody.querySelector('.engine-line'));
+    }
+    function startLesson(color){
+      if(live)stopLive();
+      const back=state.node;
+      const made=Review.lessons({h,button,api,board,root:parsed.root,color,jump:goTo,redraw:render,finish:()=>endLesson(back)});
+      if(!made.count){App.toast('No mistakes to learn from');return;}
+      lesson=made;grid.classList.add('learning');dockWide.before(made.root);
+      board.setOrientation(color);placeStrips();made.start();
+    }
+    function endLesson(node){if(!lesson)return;lesson.root.remove();lesson=null;grid.classList.remove('learning');board.setOrientation(activeBoard().orientation||'w');placeStrips();state.node=node||state.node;render();}
     const PV_PLIES=20;                       // ten moves of it, or the whole line if shorter
-    function addEngineLine(fromFen,sans){
+    function addEngineLine(fromFen,sans,toEnd){
       const start=allNodes(parsed.root).find(n=>n.fenAfter===fromFen);
       if(!start)throw new Error('That position has left the board; analyze again to add this line.');
       const game=new Chess(fromFen);
@@ -900,44 +884,102 @@
       }
       if(!first)throw new Error('This line has no moves to add.');
       if(added)markDirty();
+      glance.hidden=true;
+      if(toEnd)return jump(node);            // a move in the line was clicked: go where it leads
       App.toast(added?added+' moves added as a variation':'That line was already on the board');
       jump(first);                           // land on its first move so the arrows walk it
     }
-    function jump(n){if(n===state.node)return;state.node=n;branchIndex=0;board.setShapes(n.shapes||[]);render();moves.querySelector('button.current')?.scrollIntoView({block:'nearest'});}
-    function play(input){const g=new Chess(state.node.fenAfter);const moved=g.move(input);if(!moved){ChessSounds.play('illegal').catch(()=>{});throw new Error('That move is not legal in this position.');}let n=state.node.children.find(c=>c.san===moved.san);if(!n){n={san:moved.san,move:moved,parent:state.node,children:[],fenAfter:g.fen(),comment:null,nags:[],ply:state.node.ply+1};state.node.children.push(n);markDirty();}jump(n);}
+    function jump(n){if(lesson)endLesson(n);if(n===state.node)return;goTo(n);}
+    function goTo(n){state.node=n;branchIndex=0;render();}
+    // Only the list scrolls: scrollIntoView would drag the page along with it.
+    function keepInSight(el){if(!el)return;const a=el.getBoundingClientRect(),b=moves.getBoundingClientRect();if(a.top<b.top+30)moves.scrollTop-=b.top+30-a.top;else if(a.bottom>b.bottom-30)moves.scrollTop+=a.bottom-b.bottom+30;}
+    // Stepping changes which move is current, not the moves. Redrawing a long, annotated
+    // tree for that on every key press is what made it feel slow.
+    function markCurrent(){
+      moves.querySelector('button.current')?.classList.remove('current');moves.querySelector('[aria-current=step]')?.setAttribute('aria-current','false');
+      const b=moveButtons.get(state.node);if(!b)return;
+      for(let d=b.closest('details');d&&moves.contains(d);d=d.parentElement.closest('details'))d.open=true;
+      b.classList.add('current');b.setAttribute('aria-current','step');keepInSight(b);
+    }
+    function play(input){if(lesson){lesson.attempt(input).catch(err=>App.toast(err.message));return;}const g=new Chess(state.node.fenAfter);const moved=g.move(input);if(!moved){ChessSounds.play('illegal').catch(()=>{});throw new Error('That move is not legal in this position.');}let n=state.node.children.find(c=>c.san===moved.san);if(!n){n={san:moved.san,move:moved,parent:state.node,children:[],fenAfter:g.fen(),comment:null,nags:[],ply:state.node.ply+1};state.node.children.push(n);markDirty();}jump(n);}
     // Two notations over the same tree: a running paragraph, or one row per move
     // number with the variations broken out between the rows. ctx carries the row
     // a line is currently filling; clearing it starts the next move on a fresh row.
     function renderBranches(){branches.replaceChildren(...state.node.children.map((n,i)=>h('button'+(i===branchIndex?'.active':''),{type:'button',text:(i===0?'Main · ':'Variation · ')+n.san,'aria-pressed':String(i===branchIndex),onclick:()=>jump(n)})));branches.hidden=!state.node.children.length;}
-    function renderMoves(){renderBranches();const rows=state.prefs.moveRows===true,scroll=moves.scrollTop;moves.classList.toggle('by-move',rows);
-      moves.replaceChildren(Notation.render({h,root:parsed.root,current:state.node,jump,rows,contextMenu:moveMenu,nags:n=>n.nags.map(v=>NAG_SYMBOLS[v]||v).join(''),evalLabel}));
+    function renderMoves(){renderBranches();treeDirty=false;moveButtons.clear();const rows=state.prefs.moveRows!==false,scroll=moves.scrollTop;moves.classList.toggle('by-move',rows);
+      moves.replaceChildren(Notation.render({h,root:parsed.root,current:state.node,jump,rows,contextMenu:moveMenu,register:(n,b)=>{moveButtons.set(n,b);},nags:n=>n.nags.map(v=>NAG_SYMBOLS[v]||v).join(''),evalLabel}));
       moves.append(h('div.game-ending',[h('b',{text:parsed.headers.Result||'*'}),h('span.muted',{text:parsed.headers.Termination||''})]));
-      if(!parsed.root.children.length)moves.append(h('p.muted',{text:'Move a piece or enter SAN to begin. Alternative moves become saved variations.'}));moves.scrollTop=scroll;}
-    function moveMenu(node){
-      const fields=node.parent.fenAfter.split(' '),label=fields[5]+(fields[1]==='w'?'. ':'… ')+node.san;
-      let variation=node;
+      if(!parsed.root.children.length)moves.append(h('p.muted',{text:'Move a piece or enter SAN to begin. Alternative moves become saved variations.'}));moves.scrollTop=scroll;keepInSight(moveButtons.get(state.node));}
+    let openMenu=null;
+    function moveMenu(node,event){
+      openMenu?.remove();
+      const label=Review.numbered(node);let variation=node;
       while(variation.parent&&variation.parent.children[0]===variation)variation=variation.parent;
-      modal('Edit '+label,(body,close)=>{
-        body.append(h('p',{text:'Deletion includes nested variations and their notes. Other branches are kept. Save the game to write the change to your library.'}));
-        function remove(nodes,parent){
-          const removed=new Set(nodes.flatMap(allNodes));
-          parent.children=parent.children.filter(n=>!nodes.includes(n));
-          if(removed.has(state.node))state.node=parent;
-          close();markDirty();render();
-        }
-        body.append(button('Delete move and continuation ('+allNodes(node).length+' moves)',()=>remove([node],node.parent),'danger'));
-        if(node.children.length){const count=node.children.reduce((total,n)=>total+allNodes(n).length,0);
-          body.append(button('Delete following moves only ('+count+' moves)',()=>remove([...node.children],node),'danger'));}
-        if(variation.parent)body.append(button('Delete entire variation ('+allNodes(variation).length+' moves)',()=>remove([variation],variation.parent),'danger'));
-        body.append(h('div.dialog-actions',[button('Cancel',close)]));
-      });
+      const menu=openMenu=h('div.move-menu',{popover:'manual',role:'dialog','aria-label':'Actions for '+label});
+      const item=(text,run,cls)=>menu.append(h('button.menu-item'+(cls?'.'+cls:''),{type:'button',text,onclick:act(async()=>{menu.hidePopover();await run();})}));
+      function remove(nodes,parent){
+        const removed=new Set(nodes.flatMap(allNodes));
+        parent.children=parent.children.filter(n=>!nodes.includes(n));
+        if(removed.has(state.node))state.node=parent;
+        markDirty();render();
+      }
+      menu.append(h('div.move-menu-title',{text:label}),h('div.glyph-row',[['$1','!','Good move'],['$2','?','Mistake'],['$3','!!','Brilliant'],['$4','??','Blunder'],['$5','!?','Interesting'],['$6','?!','Dubious']].map(([code,sign,name])=>
+        h('button'+(node.nags.includes(code)?'.active':''),{type:'button',text:sign,title:name,'aria-label':name,onclick:()=>{menu.hidePopover();node.nags=node.nags.includes(code)?node.nags.filter(n=>n!==code):[code,...node.nags.filter(n=>!/^\$[1-6]$/.test(n))];markDirty();render();}}))));
+      if(variation.parent){
+        const list=variation.parent.children,to=(at)=>{list.splice(list.indexOf(variation),1);list.splice(at,0,variation);markDirty();render();};
+        item('Promote variation',()=>to(list.indexOf(variation)-1));
+        // The main line all the way up, not merely the first branch of a side line.
+        item('Make this the main line',()=>{for(let n=node;n.parent;n=n.parent){const c=n.parent.children;c.splice(c.indexOf(n),1);c.unshift(n);}markDirty();render();});
+      }
+      item('Copy moves to here',async()=>{const path=PGN.pathTo(node);await navigator.clipboard.writeText(path.map((n,k)=>{const f=n.parent.fenAfter.split(' ');return (f[1]==='w'?f[5]+'. ':k?'':f[5]+'... ')+n.san;}).join(' '));App.toast('Moves copied');});
+      menu.append(h('hr.menu-rule'));
+      item('Delete move and continuation ('+allNodes(node).length+' moves)',()=>remove([node],node.parent),'danger');
+      if(node.children.length)item('Delete following moves only ('+node.children.reduce((total,n)=>total+allNodes(n).length,0)+' moves)',()=>remove([...node.children],node),'danger');
+      if(variation.parent)item('Delete entire variation ('+allNodes(variation).length+' moves)',()=>remove([variation],variation.parent),'danger');
+      item('Cancel',()=>{});
+      // Closed by hand: a Mac opens this on the press, and an automatic popover would take
+      // the release of that same press as a click elsewhere and shut at once.
+      const outside=e=>{if(e.type==='keydown'?e.key==='Escape':!menu.contains(e.target))menu.hidePopover();};
+      document.addEventListener('pointerdown',outside,true);document.addEventListener('keydown',outside,true);
+      menu.addEventListener('toggle',e=>{if(e.newState==='closed'){document.removeEventListener('pointerdown',outside,true);document.removeEventListener('keydown',outside,true);menu.remove();}});
+      document.body.append(menu);menu.showPopover();
+      const box=menu.getBoundingClientRect(),target=moveButtons.get(node)?.getBoundingClientRect(),x=event?.clientX||target?.left||0,y=event?.clientY||target?.bottom||0;
+      menu.style.left=Math.max(8,Math.min(x,innerWidth-box.width-8))+'px';menu.style.top=Math.max(8,Math.min(y,innerHeight-box.height-8))+'px';
+      menu.querySelector('.menu-item')?.focus();
     }
-    function render(){if(!layout.hidden.includes('openingbook'))openingBook.refresh();const g=new Chess(state.node.fenAfter);board.setPosition(g);board.setLastMove(state.node.move?[state.node.move.from,state.node.move.to]:null);board.setMovable({color:g.turnColor(),dests:g.destinationsMap(),onMove:(from,to)=>{const p=g.get(from);if(p?.type==='p'&&/[18]$/.test(to)){modal('Promote pawn',(body,close)=>body.append(h('div.toolbar',['q','r','b','n'].map(promo=>button(promo.toUpperCase(),()=>{close();play({from,to,promotion:promo});})))));}else play({from,to});}});comment.value=state.node.comment||'';nag.value=state.node.nags[0]||'';if(document.activeElement!==fen)fen.value=state.node.fenAfter;latestLines=[];board.setShapes(state.node.shapes||[]);board.setShapes([],{book:true});drawBest();renderTablebase();renderMoves();renderContext();clearTimeout(liveTimer);if(live)liveTimer=setTimeout(evaluate,350);}
+    function drawGlyph(){const n=state.node,code=n.nags.find(v=>/^\$[1-6]$/.test(v));board.setGlyph(n.move&&code&&!lesson?n.move.to:null,NAG_SYMBOLS[code],code&&{$1:'good',$2:'mistake',$3:'good',$4:'blunder',$5:'interesting',$6:'inaccuracy'}[code]);}
+    function render(){if(!layout.hidden.includes('openingbook'))openingBook.refresh();const g=new Chess(state.node.fenAfter);board.setPosition(g);board.setLastMove(state.node.move?[state.node.move.from,state.node.move.to]:null);board.setMovable({color:g.turnColor(),dests:g.destinationsMap(),onMove:(from,to)=>{const p=g.get(from);if(p?.type==='p'&&/[18]$/.test(to)){modal('Promote pawn',(body,close)=>body.append(h('div.toolbar',['q','r','b','n'].map(promo=>button({q:'Queen',r:'Rook',b:'Bishop',n:'Knight'}[promo],()=>{close();play({from,to,promotion:promo});})))));}else play({from,to});}});comment.value=state.node.comment||'';nag.value=state.node.nags[0]||'';if(document.activeElement!==fen)fen.value=state.node.fenAfter;board.setShapes(state.node.shapes||[]);board.setShapes([],{book:true});
+      // A position looked at before shows what was found then while the search starts again.
+      latestLines=[];if(live&&state.node.ceval)showEvaluation(state.node.ceval,state.node.fenAfter,true);else drawBest();
+      drawScore();drawGlyph();renderTablebase();if(treeDirty||state.node!==parsed.root&&!moveButtons.has(state.node))renderMoves();else{renderBranches();markCurrent();}review.draw(state.node);
+      // Holding an arrow key asked the library about every position passed on the way.
+      // Only the one you stop on is looked up.
+      clearTimeout(contextTimer);if(contextDrawn){++contextRequest;contextTimer=setTimeout(()=>{if(!closed)renderContext();},140);}else{contextDrawn=true;renderContext();}
+      clearTimeout(liveTimer);if(live)liveTimer=setTimeout(evaluate,90);}
     // One brand per engine line, so a line's arrow, its border and its score all
     // carry the same colour. Map before filtering: a line with no PV still owns its slot.
     function brandFor(i){return ['green','blue','red','yellow','purple'][i%5];}
-    function drawBest(){board.setShapes(arrows.checked?latestLines.map((l,i)=>l.pv?.[0]?{from:l.pv[0].slice(0,2),to:l.pv[0].slice(2,4),brand:brandFor(i),label:String(i+1)}:null).filter(Boolean):[],{answer:true});}
-    function showEvaluation(data,position){latestLines=data.lines||[];drawBest();engineBody.replaceChildren(...latestLines.map((l,i)=>{const g=new Chess(position),sans=[];for(const m of l.pv||[]){const done=g.move(m);if(!done)break;sans.push(done.san);}const sign=position.split(' ')[1]==='w'?1:-1;const score=l.mate!=null?'M'+l.mate*sign:(sign*(l.cp||0)/100).toFixed(2);return h('div.engine-line',{style:{'--line-color':'var(--shape-'+brandFor(i)+')'}},[h('span.line-rank',{text:String(i+1)}),h('strong',{text:score}),h('span.line-depth',{text:'depth '+l.depth,title:'Search depth reached'}),h('span',{text:sans.join(' ')}),h('small',{text:' White perspective'}),button('Add to tree',()=>addEngineLine(position,sans),'line-add')]);}));showStats(data);}
+    function drawBest(){board.setShapes(arrows.checked&&!lesson?latestLines.map((l,i)=>l.pv?.[0]?{from:l.pv[0].slice(0,2),to:l.pv[0].slice(2,4),brand:brandFor(i),label:String(i+1)}:null).filter(Boolean):[],{answer:true});}
+    function showEvaluation(data,position,quiet){
+      latestLines=data.lines||[];drawBest();drawScore();
+      const sign=position.split(' ')[1]==='w'?1:-1;
+      engineBody.replaceChildren(...latestLines.map((l,i)=>{
+        const g=new Chess(position),sans=[];
+        for(const m of (l.pv||[]).slice(0,PV_PLIES)){const before=g.fen().split(' '),done=g.move(m);if(!done)break;sans.push(Object.assign(done,{after:g.fen(),number:before[1]==='w'?before[5]+'.':sans.length?'':before[5]+'…'}));}
+        const score=l.mate!=null?'M'+l.mate*sign:(sign*(l.cp||0)/100).toFixed(2),names=sans.map(m=>m.san);
+        return h('div.engine-line',{style:{'--line-color':'var(--shape-'+brandFor(i)+')'}},[h('span.line-rank',{text:String(i+1)}),h('strong',{text:score,title:'White perspective'}),h('span.line-depth',{text:'depth '+l.depth,title:'Search depth reached'}),
+          h('span.line-moves',sans.flatMap((m,k)=>[h('button.pv-move',{type:'button',text:m.san,'data-number':m.number,'data-fen':m.after,'data-from':m.from,'data-to':m.to,title:'Play the line to here',onclick:act(()=>addEngineLine(position,names.slice(0,k+1),true))}),' '])),
+          button('Add to tree',()=>addEngineLine(position,names),'line-add')]);}));
+      if(!quiet)showStats(data);
+    }
+    // Pointing at a move in a line shows the board it leads to.
+    const glance=h('div.pv-glance',{hidden:true}),glanceHolder=h('div.board-holder');glance.append(glanceHolder);let glanceBoard=null;
+    engineBody.addEventListener('pointerover',e=>{const b=e.target.closest('.pv-move');if(!b){glance.hidden=true;return;}
+      if(!glance.isConnected)content.append(glance);glance.hidden=false;
+      glanceBoard=glanceBoard||new Board(glanceHolder,{viewOnly:true,animationMs:0,coordinates:false,sound:false});
+      glanceBoard.setOrientation(board.opts.orientation);glanceBoard.setPosition(b.dataset.fen,{sound:false});glanceBoard.setLastMove([b.dataset.from,b.dataset.to]);
+      const at=b.getBoundingClientRect();glance.style.left=Math.max(8,Math.min(at.left-90,innerWidth-248))+'px';glance.style.top=(at.bottom+250<innerHeight?at.bottom+8:at.top-248)+'px';});
+    engineBody.addEventListener('pointerleave',()=>{glance.hidden=true;});
     // Everything the search and the machine will actually say. A reading the machine
     // does not publish is labelled as missing rather than filled in with a guess:
     // CPU temperature and package watts need a sensor most Windows desktops keep to
@@ -984,7 +1026,7 @@
     }
     async function evaluate(){clearTimeout(livePoll);const id=++evalRequest,position=state.node.fenAfter;
       try{const data=await api('engine/live',{fen:position,multipv:Number(pv.value)});if(closed||id!==evalRequest)return;liveId=data.id;
-        async function update(){try{const result=await api('engine/live');if(closed||id!==evalRequest||result.id!==liveId||state.node.fenAfter!==position)return;if(result.lines.length)showEvaluation(result,position);if(result.error)throw new Error(result.error);if(result.running)livePoll=setTimeout(update,250);}catch(err){if(!closed&&id===evalRequest){resources.textContent=err.message;engineBody.replaceChildren(h('p.error-message',{text:err.message,style:{padding:'16px'}}));}}}
+        async function update(){try{const result=await api('engine/live');if(closed||id!==evalRequest||result.id!==liveId||state.node.fenAfter!==position)return;if(result.lines.length){state.node.ceval=result;showEvaluation(result,position);}if(result.error)throw new Error(result.error);if(result.running)livePoll=setTimeout(update,result.lines.length?250:60);}catch(err){if(!closed&&id===evalRequest){resources.textContent=err.message;engineBody.replaceChildren(h('p.error-message',{text:err.message,style:{padding:'16px'}}));}}}
         live=true;liveBox.checked=true;await update();
       }catch(err){if(!closed&&id===evalRequest){resources.textContent=err.message;engineBody.replaceChildren(h('p.error-message',{text:err.message,style:{padding:'16px'}}));}}}
     // The lichess tablebase stops at seven pieces, so above that the card has nothing
@@ -1031,7 +1073,7 @@
       return button('Index this collection now',()=>api('study/index',{collection}),'primary');
     }
 
-    async function renderContext(){const id=++contextRequest,position=state.node.fenAfter;contextTabs.querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.textContent===state.context));if(state.context==='Facts')return renderFacts(id);contextBody.replaceChildren(h('p.muted',{text:'Finding connections…'}));try{const data=await api('study/position?'+new URLSearchParams({fen:position}));if(id!==contextRequest||state.view!=='analysis')return;contextBody.replaceChildren();
+    async function renderContext(){if(layout.hidden.includes('context'))return;const id=++contextRequest,position=state.node.fenAfter;contextTabs.querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.textContent===state.context));if(state.context==='Facts')return renderFacts(id);contextBody.replaceChildren(h('p.muted',{text:'Finding connections…'}));try{const data=await api('study/position?'+new URLSearchParams({fen:position}));if(id!==contextRequest||state.view!=='analysis')return;contextBody.replaceChildren();
       if(state.context==='Library')contextBody.append(LibraryTools.positionLibrary(position,data,play));
       if(!data.indexed_games&&(state.context==='History'||state.context==='Library')){
         contextBody.append(h('div.eyebrow',{text:'Nothing indexed yet'}),
@@ -1043,7 +1085,34 @@
       if(state.context==='History'&&data.games.length){contextBody.append(h('h3',{text:'Games reaching this position'}),h('p.muted',{text:'Up to 100 games, oldest first. Open any game to compare its continuation.'}),...data.games.map(g=>h('div.history-game',[h('span',{text:g.date||'Undated'}),button(g.white+' — '+g.black,()=>openGame(g.id)),h('small',{text:[g.event,g.result,g.opening].filter(Boolean).join(' · ')})])));}
       if(state.context==='Study'){contextBody.append(h('div.eyebrow',{text:'Your position notebook'}),button('＋ Pin a link or note',()=>pinDialog(position,renderContext)));for(const pin of data.pins)contextBody.append(h('div.context-item',[pin.url?link(pin.title,pin.url):h('b',{text:pin.title}),h('p.muted',{text:pin.note}),button('Remove',async()=>{await api('study/pins/'+pin.id,null,'DELETE');renderContext();})]));const opening=parsed.headers.Opening;contextBody.append(h('div.divider'),h('h3',{text:'Free study material'}));if(opening)contextBody.append(link('Wikipedia: '+opening,'https://en.wikipedia.org/wiki/'+encodeURIComponent(opening.split(':')[0].replace(/ /g,'_'))));const path=PGN.pathTo(state.node).map((n,i)=>((i%2===0?Math.floor(i/2)+1+'.':Math.floor(i/2)+1+'...')+n.san));contextBody.append(button('Find opening references',async()=>{const refs=await api('literature?'+new URLSearchParams({moves:JSON.stringify(PGN.pathTo(state.node).map(n=>n.san)),opening:opening||'',eco:parsed.headers.ECO||''}));const box=h('div');for(const ref of refs.links)box.append(h('div.context-item',[link(ref.title,ref.url)]));if(refs.message)box.append(h('p.muted',{text:refs.message}));contextBody.append(box);}));contextBody.append(h('p.muted',{text:'Online references need a connection. Your saved notes and PGNs are available offline.'}));}
     }catch(err){contextBody.replaceChildren(h('p.error-message',{text:err.message}));}}
-    async function annotate(){harvestCommands(parsed);const annotationNodes=[parsed.root,...PGN.mainline(parsed.root)];live=false;liveBox.checked=false;clearTimeout(liveTimer);clearTimeout(livePoll);++evalRequest;await api('engine/live',null,'DELETE');await api('engine/annotate',{game_id:state.selected?.id,positions:annotationNodes.map(n=>({ply:n.ply,fen:n.fenAfter,san:n.san})),movetime:200});clearInterval(poll);poll=setInterval(act(async()=>{const status=await api('engine/annotate');engineBody.replaceChildren(h('p.muted',{style:{padding:'16px'},text:`Annotating ${status.done} / ${status.total} positions…`}),button('Stop annotation',()=>api('engine/stop',{})));if(!status.running){clearInterval(poll);if(status.error)throw new Error(status.error);const nodes=annotationNodes;status.results.forEach((r,i)=>{const n=nodes[i];if(!n)return;const mate=r.mate==null?null:r.mate*(n.fenAfter.split(' ')[1]==='w'?1:-1);const value=mate!=null?'#'+mate:r.cp!=null?(r.cp/100).toFixed(2):null;if(value!==null){n.eval=mate!=null?{mate}:{cp:r.cp};n.commands=(n.commands||[]).filter(c=>!/^\[%eval\b/i.test(c));n.commands.push('[%eval '+value+']');}if(r.played_judgment&&nodes[i+1]){const glyph={'blunder':'$4','mistake':'$2','inaccuracy':'$6'}[r.played_judgment];if(glyph&&!nodes[i+1].nags.length)nodes[i+1].nags=[glyph];}});markDirty();render();engineBody.replaceChildren(h('p.muted',{style:{padding:'16px'},text:'Annotation complete. Save changes to keep these evaluations in your PGN.'}));}}),700);}
+    async function annotate(){
+      harvestCommands(parsed);const nodes=[parsed.root,...PGN.mainline(parsed.root)];
+      if(lesson)endLesson();stopLive();
+      await api('engine/live',null,'DELETE');
+      await api('engine/annotate',{game_id:state.selected?.id,positions:nodes.map(n=>({ply:n.ply,fen:n.fenAfter,san:n.san})),movetime:200});
+      state.annotating={parsed,nodes};followAnnotation();
+    }
+    // The run belongs to the server, so leaving the board and coming back finds it again.
+    function followAnnotation(){
+      clearInterval(poll);
+      const say=(text,...rest)=>{engineBody.replaceChildren(h('p.muted.engine-note',{text}),...rest);progress.hidden=false;progress.textContent=text;};
+      poll=setInterval(act(async()=>{
+        const status=await api('engine/annotate');if(closed)return;
+        if(status.running){say(`Annotating ${status.done} / ${status.total} positions…`,button('Stop annotation',()=>api('engine/stop',{})));return;}
+        clearInterval(poll);const {nodes}=state.annotating||{nodes:[]};state.annotating=null;
+        if(status.error){say('The analysis stopped: '+status.error);return;}
+        status.results.forEach((result,i)=>{const n=nodes[i];if(!n)return;
+          const mate=result.mate==null?null:result.mate*(n.fenAfter.split(' ')[1]==='w'?1:-1);
+          const value=mate!=null?'#'+mate:result.cp!=null?(result.cp/100).toFixed(2):null;
+          if(result.best)n.best=result.best;
+          if(value!==null){n.eval=mate!=null?{mate}:{cp:result.cp};n.commands=(n.commands||[]).filter(c=>!/^\[%eval\b/i.test(c));n.commands.push('[%eval '+value+']');}});
+        // Judged by how much of the win a move gave away, so a slip in a decided game is
+        // not called a blunder. A glyph somebody chose is left alone.
+        for(const m of Review.read(nodes))if(m.judgment&&!m.node.nags.length)m.node.nags=[Review.GLYPH[m.judgment]];
+        api('me/did',{kind:'reviews'}).catch(()=>{});
+        markDirty();render();say('Annotation complete. Save changes to keep these evaluations in your PGN.');
+      }),500);
+    }
     async function renderTags(){
       const headers=h('dl.pgn-tags',Object.entries(parsed.headers).flatMap(([key,value])=>[h('dt',{text:key}),h('dd',{text:value})]));
       if(!state.selected){tagsBody.replaceChildren(headers,h('p.muted',{text:'Save this game to add library labels.'}));return;}
@@ -1057,13 +1126,19 @@
           h('h3',{text:'Library labels'}),...(data.tags.length?data.tags.map(t=>h('span.tag-chip',{text:t})):[h('p.muted',{text:'No tags yet.'})]));
       }catch(err){tagsBody.replaceChildren(h('p.error-message',{text:err.message}));}
     }
-    async function editTags(){if(!state.selected)throw new Error('Save this game first.');const data=await api('study/tags?game_id='+state.selected.id);modal('Organize this game',(body,close)=>{const input=h('input',{value:data.tags.join(', '),placeholder:'model game, tournament prep, endgame'});body.append(field('Tags, separated by commas',input),h('div.dialog-actions',[button('Cancel',close),button('Save tags',async()=>{const saved=input.value.split(',').map(t=>t.trim()).filter(Boolean);await api('study/tags',{game_id:state.selected.id,tags:saved},'PUT');close();App.toast(saved.length?'Tags saved: '+saved.join(', '):'Tags cleared');await renderTags();},'primary')]));});}
+    async function editTags(){if(!state.selected)throw new Error('Save this game first.');const data=await api('study/tags?game_id='+state.selected.id);modal('Organize this game',(body,close)=>{const input=h('input',{'data-suggest':'tag','data-many':'',autocomplete:'off',value:data.tags.join(', '),placeholder:'model game, tournament prep, endgame'});body.append(field('Tags, separated by commas',input),h('div.dialog-actions',[button('Cancel',close),button('Save tags',async()=>{const saved=input.value.split(',').map(t=>t.trim()).filter(Boolean);await api('study/tags',{game_id:state.selected.id,tags:saved},'PUT');close();App.toast(saved.length?'Tags saved: '+saved.join(', '):'Tags cleared');await renderTags();},'primary')]));});}
     async function deleteGame(){if(!state.selected)throw new Error('This game has not been saved.');if(confirm('Remove this game from your library index?')){await api('games/'+state.selected.id,null,'DELETE');newGame();go('database');}}
-    render();renderTags();
+    render();renderTags();if(state.annotating?.parsed===parsed)followAnnotation();
     const key=e=>{if(state.view!=='analysis'||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.target.isContentEditable||document.querySelector('dialog[open]')||e.ctrlKey||e.altKey||e.metaKey)return;
       let next;if(e.key==='ArrowLeft')next=state.node.parent||state.node;if(e.key==='ArrowRight')next=state.node.children[branchIndex]||state.node;
       if(e.key==='Home')next=parsed.root;if(e.key==='End'){next=state.node;while(next.children[0])next=next.children[0];}
       if(e.key==='ArrowUp'||e.key==='ArrowDown'){if(state.node.children.length>1){e.preventDefault();branchIndex=(branchIndex+(e.key==='ArrowDown'?1:-1)+state.node.children.length)%state.node.children.length;renderBranches();return;}const siblings=state.node.parent?.children||[];next=siblings[Math.max(0,Math.min(siblings.length-1,siblings.indexOf(state.node)+(e.key==='ArrowDown'?1:-1)))]||state.node;}
+      const letter=e.key.toLowerCase();
+      if(letter==='k')next=state.node.parent||state.node;if(letter==='j')next=state.node.children[branchIndex]||state.node;
+      if(e.key==='0')next=parsed.root;if(e.key==='$'){next=state.node;while(next.children[0])next=next.children[0];}
+      if(letter==='l'&&!lesson)liveBox.click();else if(letter==='a')arrows.click();else if(letter==='f')flip();else if(e.key==='?')shortcuts();
+      else if(letter==='c'&&!lesson){e.preventDefault();comment.focus();}
+      else if(e.key===' '&&e.target.tagName!=='BUTTON'){e.preventDefault();const best=latestLines[0]?.pv?.[0];if(best&&!lesson)play(best);}
       if(next){e.preventDefault();jump(next);}};
     // Ctrl+V anywhere on the board page analyzes a copied FEN. A paste into a text box
     // is that box's business, and anything that is not a FEN is left alone.
@@ -1072,7 +1147,7 @@
       e.preventDefault();act(()=>pasteFen(text))();};
     const taskCompleted=event=>{if(event.detail.kind==='index'&&!closed)renderContext();};
     window.addEventListener('caissa-task-complete',taskCompleted);
-    document.addEventListener('keydown',key);document.addEventListener('paste',paste);const oldGoCleanup=()=>{closed=true;++evalRequest;++tbRequest;clearTimeout(livePoll);window.removeEventListener('caissa-task-complete',taskCompleted);document.removeEventListener('keydown',key);document.removeEventListener('paste',paste);api('engine/live',null,'DELETE').catch(()=>{});};state.analysisCleanup=oldGoCleanup;
+    document.addEventListener('keydown',key);document.addEventListener('paste',paste);const oldGoCleanup=()=>{closed=true;openMenu?.remove();++evalRequest;++tbRequest;clearTimeout(livePoll);clearTimeout(contextTimer);window.removeEventListener('caissa-task-complete',taskCompleted);document.removeEventListener('keydown',key);document.removeEventListener('paste',paste);api('engine/live',null,'DELETE').catch(()=>{});};state.analysisCleanup=oldGoCleanup;
   }
   async function saveGame(){if(state.selected){await api('games/'+state.selected.id,{pgn:serialize(state.parsed)},'PUT');state.dirty=false;App.toast('Annotations saved to PGN');return go('analysis');}
     // A datalist only suggests once the box is empty, so every collection is listed outright.
@@ -1130,11 +1205,12 @@
     }
     const list=await api('repertoires');
     modal('Add to repertoire',(body,close)=>{
-      const choices=select([['','Create a repertoire'],...list.repertoires.map(r=>[String(r.id),r.name])],'');
+      // Opened from a gap, the board remembers which repertoire it is a gap in.
+      const from=String(activeBoard().repertoire||''),choices=select([['','Create a repertoire'],...list.repertoires.map(r=>[String(r.id),r.name])],list.repertoires.some(r=>String(r.id)===from)?from:'');
       const scope=select([['all','All variations ('+all.length+' lines)'],['main','Main line only']],'all');
       const title=h('input',{value:'My White repertoire'}),side=select([['w','White'],['b','Black']],'w');
       const newFields=h('div',[field('New repertoire name',title),field('Play as',side)]);
-      choices.addEventListener('change',()=>{newFields.hidden=!!choices.value;});
+      newFields.hidden=!!choices.value;choices.addEventListener('change',()=>{newFields.hidden=!!choices.value;});
       const preview=h('p.muted');
       const describe=()=>{preview.textContent=scope.value==='all'
         ?'Add every complete line from the starting position, including all nested variations. Lines already covered by this repertoire are skipped.'
@@ -1173,7 +1249,7 @@
       const colour=select([['w','White'],['b','Black']],'w');
       const depth=select([['20','10 moves'],['30','15 moves'],['40','20 moves (default)'],['60','30 moves'],['120','As deep as the file goes']],'40');
       const keep=h('input',{type:'checkbox',checked:true});
-      const collection=h('input',{value:'Opening trees'});
+      const collection=h('input',{'data-suggest':'collection',autocomplete:'off',value:'Opening trees'});
       const newFields=h('div',[field('Repertoire name',name),field('You play',colour)]);
       const status=h('p.status-message');
       files.addEventListener('change',()=>{if(files.files.length&&!name.value)name.value=files.files[0].name.replace(/\.[^.]*$/,'');});
@@ -1209,7 +1285,7 @@
       newFields.hidden=!!target.value;
     });
   }
-  async function repertoires(){const data=await api('repertoires');content.append(heading('Prepare with purpose','Your repertoire','Keep your lines. Revisit the uncertain moves. Make the ideas yours.',[button('Import repertoire PGN',()=>importRepertoire(()=>go('repertoire'))),button('Build on the board',()=>go('analysis'),'primary')]));content.append(h('details.card.card-pad',{open:true},[h('summary',{text:'How to use your repertoire'}),h('ol',[
+  async function repertoires(){const data=await api('repertoires');content.append(heading('Prepare with purpose','Your repertoire','Keep your lines. Revisit the uncertain moves. Make the ideas yours.',[button('Import repertoire PGN',()=>importRepertoire(()=>go('repertoire'))),button('Build on the board',()=>go('analysis'),'primary')]));content.append(h('details.card.card-pad',{open:!data.repertoires.length},[h('summary',{text:'How to use your repertoire'}),h('ol',[
       h('li',{text:'Open a game or build your preparation on the analysis board, including any alternative lines you want to learn.'}),
       h('li',{text:'Choose Add to repertoire, then All variations or Main line only. Both start at the initial position and include complete lines. Choose an existing repertoire or create one; already-covered lines are skipped.'}),
       h('li',{text:'Return here and use Browse lines to study, or Drill due lines to practise on a full-size board. Drag pieces or click a square and its destination; the opponent’s moves are played for you. Drill all lines practises the whole repertoire instead of only what is due.'}),
@@ -1217,6 +1293,7 @@
       h('li',{text:'The drill names the opening you have reached as you play it. Hint takes two presses: the first marks the piece to move, the second marks the square it goes to. A hinted line comes back tomorrow, the same as a wrong move.'}),
       h('li',{text:'View repertoire merges shared moves into one study tree per starting position. Different starting positions open as separate labelled boards.'}),
       h('li',{text:'The ⋯ in a card’s corner holds the rest: Drill all lines, Rename, Change side to swap the colour you drill, and Export PGN for a portable copy. Browse lines, beside the drill button, selects and deletes saved lines.'})])]));
+    if(data.repertoires.length)content.append(Coach.gapsCard(shared()));
     const grid=h('div.cards-grid');content.append(grid);if(!data.repertoires.length)grid.append(empty('Start with one good line','Open a game or build a line on the analysis board, then choose Add to repertoire.',[button('Open analysis board',()=>go('analysis'),'primary')]));for(const meta of data.repertoires){const rep=(await api('repertoires/'+meta.id)).repertoire;const data=JSON.parse(rep.data),lines=data.lines||[],due=lines.filter(l=>(l.due||0)<=Date.now());
       const drillDue=()=>{if(!due.length)throw new Error('All lines reviewed. Come back when they are due.');drillLine(due[0].moves,due[0].fen,rep,due[0],due);};
       const drillAll=()=>{if(!lines.length)throw new Error('Add some lines first.');drillLine(lines[0].moves,lines[0].fen,rep,lines[0],lines);};
@@ -1373,6 +1450,7 @@
           }
           await api('repertoires/'+rep.id,{name:latest.name,color:latest.color,data},'PUT');
         }
+        api('me/did',{kind:'lines',count:results.length}).catch(()=>{});
         App.stat('repertoire',{reviews:results.length,mistakes:results.reduce((sum,r)=>sum+r.mistakes,0),hints:results.reduce((sum,r)=>sum+r.hints,0)});
         saved=true;close();App.toast(results.length+(results.length===1?' line':' lines')+' scheduled for review');
         if(state.view==='repertoire')go('repertoire');
@@ -1424,7 +1502,7 @@
       ]));advance();loadOpening();
     });
   }
-  async function studies(){content.append(heading('A place for your ideas','Study folders','Organize preparation into real folders, with portable PGNs behind every collection.',[button('Create collection',collectionDialog),button('＋ Study folder',()=>folderDialog(),'primary')]));content.append(h('p.muted',{text:state.studyRoot}));const grid=h('div.cards-grid');content.append(grid);if(!state.folders.length)grid.append(empty('Build your study space','Create a folder such as Tournament preparation, then add White repertoire, Black repertoire, Model games, and Endgames beneath it.',[button('Create study structure',async()=>{const root=await api('study/folders',{name:'Chess study'});for(const name of ['White repertoire','Black repertoire','Annotated games','Model games','Endgames','Tactics'])await api('study/folders',{name,parent_id:root.id});await go('studies');},'primary')]));
+  async function studies(){const lichessCard=Mentor.studyCard(shared());content.append(heading('A place for your ideas','Study folders','Organize preparation into real folders, with portable PGNs behind every collection.',[button('Create collection',collectionDialog),button('＋ Study folder',()=>folderDialog(),'primary')]),lichessCard);content.append(h('p.muted',{text:state.studyRoot}));const grid=h('div.cards-grid');content.append(grid);if(!state.folders.length)grid.append(empty('Build your study space','Create a folder such as Tournament preparation, then add White repertoire, Black repertoire, Model games, and Endgames beneath it.',[button('Create study structure',async()=>{const root=await api('study/folders',{name:'Chess study'});for(const name of ['White repertoire','Black repertoire','Annotated games','Model games','Endgames','Tactics'])await api('study/folders',{name,parent_id:root.id});await go('studies');},'primary')]));
     grid.className='study-overview';grid.append(LibraryTools.studyTree(state,{browse:c=>{state.filters={collection:String(c.id),kind:c.kind||'games'};state.offset=0;go('database');},assign:assignDialog,create:folderDialog,remove:deleteFolderDialog,repertoire:()=>go('repertoire')}));
     const collections=h('div.card-pad');for(const c of state.collections)collections.append(h('div.context-item',[h('b',{text:c.name+' · '+c.games+' games'}),
       actionRow(button('Browse',()=>{state.filters={collection:String(c.id),kind:c.kind||'games'};state.offset=0;return go('database');},'quiet'),[],
@@ -1473,14 +1551,50 @@
     });
   }
   function assignDialog(folder){modal('Add a collection to '+folder.name,(body,close)=>{const choices=select(state.collections.map(c=>[String(c.id),c.name]),String(state.collections[0]?.id||''));body.append(field('Collection',choices),h('p.muted',{text:'A collection belongs to one study folder. Its PGN remains in the library’s collections directory; the folder manifest records its location.'}),h('div.dialog-actions',[button('Cancel',close),button('Save',async()=>{if(!choices.value)throw new Error('Create a collection first.');await api('study/assign',{folder_id:folder.id,collection_id:Number(choices.value)});close();go('studies');},'primary')]));});}
-  async function imports(){await importHistory();content.append(heading('Bring your chess home','Import games','PGN files, master collections, and your own online games — together in one library.'));const collection=h('input',{placeholder:'e.g. Tournament games'}),status=h('div.status-message'),pgn=h('textarea',{rows:9,placeholder:'Paste one game or an entire collection in PGN format…'}),files=h('input',{type:'file',accept:'.pgn',multiple:true});
+  // Accounts that keep themselves current: the first sync brings in the history chosen
+  // here, and every one after it asks only for what has been played since.
+  function syncCard(){
+    const list=h('div.sync-list'),site=select([['lichess','lichess'],['chesscom','chess.com']],'lichess'),name=h('input',{placeholder:'Username',autocomplete:'off',spellcheck:'false'});
+    const history=select([['all','Every game'],['year','The last year'],['month','The last month'],['new','Only new games from now on']],'all');
+    const automatic=h('input',{type:'checkbox',onchange:save}),index=h('input',{type:'checkbox',onchange:save}),minutes=select([['15','every 15 minutes'],['30','every half hour'],['60','every hour'],['360','every six hours'],['1440','once a day']],'30',save);
+    let timer,wasBusy=false,lastFinished=null;
+    CaissaAccount.fill(name,()=>site.value==='lichess');
+    async function save(){try{draw(await api('sync/options',{automatic:automatic.checked,index:index.checked,minutes:Number(minutes.value)},'PUT'));}catch(err){App.toast(err.message);}}
+    const when=t=>{if(!t)return 'not synced yet';const m=Math.round((Date.now()/1000-t)/60);return m<2?'synced just now':m<90?'synced '+m+' minutes ago':m<2880?'synced '+Math.round(m/60)+' hours ago':'synced '+Math.round(m/1440)+' days ago';};
+    function draw(data){
+      if(!root.isConnected&&wasBusy)return;
+      automatic.checked=data.options.automatic;index.checked=data.options.index;minutes.value=String(data.options.minutes);minutes.disabled=!automatic.checked;
+      list.replaceChildren(...data.accounts.map(a=>{const busy=data.syncing===a.id,waits=data.waiting===a.id;return h('div.sync-account',[h('div',[h('b',{text:a.user}),h('span.muted',{text:' · '+(a.service==='chesscom'?'chess.com':'lichess')+' → '+a.collection}),
+        ...(busy||waits?[JobProgress.bar(busy?data.progress||{}:{},'Importing '+a.user)]:[]),
+        h('p'+(a.last_error&&!busy&&!waits?'.error-message':'.muted'),{text:busy||waits?JobProgress.describe(waits?{waiting:true}:data.progress||{}):a.last_error?'Last sync failed: '+a.last_error:when(a.last_synced)+(a.last_synced?' · '+plural(a.last_added,'new game'):'')})]),
+        h('div.toolbar',[button('Open games',async()=>{await refreshMeta();const c=state.collections.find(x=>x.name===a.collection);if(!c)throw new Error('No games have arrived yet.');state.filters={collection:String(c.id)};return go('database');},'quiet'),
+          button('Sync now',()=>start(()=>api('sync/now',{id:a.id}))),button('Remove',async()=>{if(confirm('Stop syncing '+a.user+'? The games already imported stay.'))draw(await api('sync/'+a.id,null,'DELETE'));},'quiet')])]);}));
+      list.hidden=!data.accounts.length;clearTimeout(timer);
+      // A short sync can be over before it is ever seen running, so its finish is what counts.
+      const finished=data.accounts.map(a=>a.id+':'+(a.last_synced||0)).join();if(lastFinished!==null&&finished!==lastFinished){wasBusy=true;AccountChip.refresh();}lastFinished=finished;
+      if(data.syncing){wasBusy=true;JobProgress.watch('import');}
+      if(data.syncing||data.waiting||expecting>Date.now())timer=setTimeout(()=>{if(root.isConnected)api('sync').then(draw).catch(()=>{});},700);
+      else if(wasBusy){wasBusy=false;refreshMeta().then(importHistory).catch(()=>{});}
+    }
+    // The sync begins on its own thread a moment after it is asked for.
+    let expecting=0;const start=async work=>{expecting=Date.now()+2500;draw(await work());};
+    const add=button('Add and sync',async()=>{const wanted={service:site.value,user:name.value.trim(),history:history.value};if(!wanted.user)throw new Error('Enter the account’s username.');
+      await Mentor.tokenFirst(shared(),wanted.service,async()=>{await start(()=>api('sync',wanted));name.value='';App.toast('Fetching games in the background. You can carry on working.');});},'primary');
+    const root=h('section.card.sync-card',[h('div.card-head',[h('h2',{text:'My accounts'})]),h('div.card-pad',[h('p.muted',{text:'Save an account once and its new games keep arriving. Only games played since the last sync are downloaded.'}),list,
+      h('div.sync-add',[field('Site',site),field('Account name',name),field('Bring in',history),add]),
+      h('div.toolbar.sync-options',[h('label.toolbar',[automatic,'Sync automatically']),minutes,h('label.toolbar',[index,'Make new games searchable by position'])])])]);
+    minutes.setAttribute('aria-label','How often to sync');
+    api('sync').then(draw).catch(err=>{list.textContent=err.message;});
+    return root;
+  }
+  async function imports(){await importHistory();content.append(heading('Bring your chess home','Import & sync','PGN files, master collections, and your own online games — together in one library.'),syncCard(),Mentor.studyCard(shared()));const collection=h('input',{'data-suggest':'collection',autocomplete:'off',placeholder:'e.g. Tournament games'}),status=h('div.status-message'),pgn=h('textarea',{rows:9,placeholder:'Paste one game or an entire collection in PGN format…'}),files=h('input',{type:'file',accept:'.pgn',multiple:true});
     // The file names itself; a name you typed yourself is never overwritten.
     let namedByHand=false;collection.addEventListener('input',()=>{namedByHand=true;});
     files.addEventListener('change',()=>{if(!files.files.length)return;
       if(!namedByHand||!collection.value.trim())collection.value=files.files[0].name.replace(/\.[^.]*$/,'').trim()||'Imported games';});
     async function imported(data){status.textContent=`Added ${data.added} games · ${data.duplicates} duplicates · ${data.skipped||0} skipped`;await refreshMeta();await importHistory();}
     const paste=card('PGN files & clipboard',h('div.card-pad',[field('Collection name (required)',collection),field('Choose PGN files',files),pgn,h('div.toolbar',{style:{marginTop:'12px'}},[button('Import PGN',async()=>{if(!collection.value.trim())throw new Error('Name the collection these games should go into.');status.textContent='Importing…';watchImport();if(files.files.length){let totals={added:0,duplicates:0,skipped:0};for(const f of files.files){const result=await api('games',{pgn:await pgnText(f),collection:collection.value});for(const k of Object.keys(totals))totals[k]+=result[k]||0;}await imported(totals);}else await imported(await api('games',{pgn:pgn.value,collection:collection.value}));},'primary')]),status]));
-    const source=select([['lichess','lichess'],['chesscom','chess.com']],'lichess'),online_collection=h('input',{value:'lichess imports'}),user=h('input',{placeholder:'Username'}),max=h('input',{type:'number',value:100,min:1}),token=h('input',{type:'password',placeholder:'Optional lichess token',autocomplete:'off'}),onlineStatus=h('p.status-message');
+    const source=select([['lichess','lichess'],['chesscom','chess.com']],'lichess'),online_collection=h('input',{'data-suggest':'collection',autocomplete:'off',value:'lichess imports'}),user=h('input',{placeholder:'Username'}),max=h('input',{type:'number',value:100,min:1}),onlineStatus=h('p.status-message');
     // Asking for everything means not knowing how many are coming, so the server
     // streams the export and writes it in batches instead of holding it in memory.
     const everything=h('input',{type:'checkbox'});
@@ -1490,26 +1604,29 @@
     source.addEventListener('change',fillOnlineUser);
     // The server already falls back to the token stored in Settings, so a connected
     // account should never be asked to paste one again.
-    const tokenField=field('lichess token',token),tokenNote=h('p.account-note');
-    const showToken=CaissaAccount.watch(tokenField,data=>{
-      const linked=data.connected&&source.value==='lichess';
-      tokenField.hidden=linked;tokenNote.hidden=!linked;
-      if(linked){token.value='';tokenNote.replaceChildren(h('b',{text:'lichess connected'}),
-        h('span',{text:' · importing as '+data.username+'. The token saved in Settings is used, so there is nothing to paste.'}));}
+    const tokenNote=h('p.account-note');
+    const showToken=CaissaAccount.watch(tokenNote,data=>{
+      tokenNote.hidden=source.value!=='lichess';
+      tokenNote.replaceChildren(...(data.connected?[h('b',{text:'lichess connected'}),
+        h('span',{text:' · importing as '+data.username+'. The token saved in Settings is used, so there is nothing to paste.'})]
+        :[h('span',{text:'Not connected to lichess. Your own games arrive more than twice as fast once you are. '}),h('button.linkish',{type:'button',text:'Connect first',onclick:act(()=>Mentor.tokenFirst(shared(),'lichess',null))})]));
     });
     source.addEventListener('change',showToken);
     let onlineNamedByHand=false;online_collection.addEventListener('input',()=>{onlineNamedByHand=true;});
     source.addEventListener('change',()=>{if(!onlineNamedByHand)online_collection.value=source.value==='lichess'?'lichess imports':'chess.com imports';});
-    const online=card('Your online games',h('div.card-pad',[field('Service',source),field('Collection name',online_collection),field('Username',user),
-      h('label.toolbar',[everything,'Import every game on the account']),maxField,tokenField,tokenNote,
+    const online=card('Fetch any player’s games',h('div.card-pad',[field('Service',source),field('Collection name',online_collection),field('Username',user),
+      h('label.toolbar',[everything,'Import every game on the account']),maxField,tokenNote,
       button('Import account games',async()=>{
         if(!online_collection.value.trim())throw new Error('Name the collection these games should go into.');
+        if(!user.value.trim())throw new Error('Enter a username.');
+        await Mentor.tokenFirst(shared(),source.value,async()=>{
         onlineStatus.textContent=everything.checked?'Downloading every game — this can take a while for a large account…':'Downloading games…';
         watchImport();
         const result=await api('import/'+source.value,{user:user.value,all:everything.checked,
-          max:everything.checked?0:Number(max.value),token:token.value,collection:online_collection.value.trim()});
+          max:everything.checked?0:Number(max.value),collection:online_collection.value.trim()});
         onlineStatus.textContent=`Added ${result.added} games · ${result.duplicates} duplicates`
           +(result.linked?` · ${result.linked} linked from other collections`:'');
+        });
       },'primary'),onlineStatus,
       h('p.muted',{text:'Downloads need a connection. Imported games stay available offline. Every game on a busy account can be tens of thousands of games and several minutes of download; progress is shown in the corner and the import can be undone afterwards.'})]));
     const path=h('input',{placeholder:'C:\\Chess\\TWIC or https://…/games.zip'}),pathStatus=h('p.status-message');const bulk=card('Archives, folders & URLs',h('div.card-pad',[field('Local path or URL',path),h('p.muted',{text:'Stream PGN, ZIP, GZ, BZ2 or optional ZST archives. A folder is scanned recursively. For CBH, CBV and SI4, export to PGN in the originating application.'}),button('Import source',async()=>{pathStatus.textContent='Reading source…';watchImport();const result=await api('import/source',{path:path.value,collection:collection.value});pathStatus.textContent=`Added ${result.added} games · ${result.duplicates} duplicates`;},'primary'),pathStatus]));    const studyCard=card('lichess studies',h('div.card-pad',[
@@ -1529,13 +1646,13 @@
     const data=await api('masters/references');
     const base=data.references[0]||null;
     content.append(heading('Learn from the great games','Master games',
-      base?'Find one game among millions, then cut the part you want to study out of it.'
-          :'Attach a reference base, or build one from freely available collections.',
+      'Fetch a master’s games in your opening, then study, drill or compare them.',
       []));
+    content.append(Mentor.mentorCard(shared()));
     if(base)content.append(referenceStrip(base,data));
     else content.append(attachOffer(data));
     if(base)await baseSearch(base);
-    content.append(h('details.card',{open:!base},[h('summary.card-pad',{text:'Add more games · weekly tournaments, player archives'}),
+    content.append(h('details.card',{open:!base},[h('summary.card-pad',{text:'More games: weekly tournaments and big databases'}),
       h('div.card-pad',[await acquisitionCards()])]));
   }
   // What is attached, how big it is, and whether its file is still where it should be.
@@ -1606,8 +1723,8 @@
       catch(err){/* typing still works */}}
     player.addEventListener('input',()=>{clearTimeout(nameTimer);nameTimer=setTimeout(suggest,220);});
     const colour=colourSelect(''),outcome=outcomeSelect('');
-    const opponent=h('input',{placeholder:'Any opponent'});
-    const event=h('input',{placeholder:'Name it starts with, e.g. Tata Steel'});
+    const opponent=h('input',{placeholder:'Any opponent','data-suggest':'player',autocomplete:'off'});
+    const event=h('input',{placeholder:'Name it starts with, e.g. Tata Steel','data-suggest':'event',autocomplete:'off'});
     const picker=openingPicker(hit=>{if(hit.eco_from){eco.value=hit.eco_from;ecoEnd.value=hit.eco_to||hit.eco_from;}});
     const eco=h('input',{placeholder:'B90','aria-label':'ECO from'}),ecoEnd=h('input',{placeholder:'B99','aria-label':'ECO through'});
     const yearFrom=h('input',{type:'number',min:1475,max:2100,placeholder:'From year','aria-label':'Year from'});
@@ -1717,11 +1834,7 @@
   // there is one.
   async function acquisitionCards(){
     const week=h('input',{type:'number',placeholder:'TWIC issue number',min:1}),status=h('p.status-message');
-    const saved=state.collections.filter(c=>/^Masters(?:\s|$|\/)/i.test(c.name));
     return h('div',[
-      ...(saved.length?[h('p.muted',{text:'Collections you have cut out so far:'}),
-        h('div.toolbar',saved.map(c=>button(c.name.replace(/^Masters\s*\/\s*/,'')+' · '+c.games+' games',
-          ()=>{state.filters={collection:String(c.id),kind:c.kind||'games'};state.offset=0;return go('database');},'quiet')))]:[]),
       h('div.cards-grid',[
         h('section.card.study-card',[h('div.eyebrow',{text:'Weekly tournament games'}),h('h3',{text:'The Week in Chess'}),
           h('p.muted',{text:'A base is a snapshot. TWIC keeps it current: each issue is the week just played.'}),
@@ -1731,15 +1844,13 @@
             const r=await api('import/source',{path:'https://theweekinchess.com/zips/twic'+Number(week.value)+'g.zip',collection:'Masters / TWIC'});
             status.textContent=`${r.added} games added · ${r.duplicates} duplicates`;await refreshMeta();},'primary'),
           status,link('Browse TWIC issues','https://theweekinchess.com/twic')]),
-        h('section.card.study-card',[h('div.eyebrow',{text:'Players & tournaments'}),h('h3',{text:'PGN Mentor'}),
-          h('p.muted',{text:'One archive per player, free to download. Useful for a player your base covers thinly.'}),
-          link('Browse free PGN collections','https://www.pgnmentor.com/files.html'),
-          button('Import a collection',()=>go('imports'),'quiet')]),
         h('section.card.study-card',[h('div.eyebrow',{text:'A base of your own'}),h('h3',{text:'Attach a big PGN'}),
           h('p.muted',{text:'Any large PGN you have the right to use can be attached in place: put it in the reference folder in your library and it is read where it lies.'}),
           button('Manage position indexes',()=>go('studies'),'quiet')])])]);
   }
-  async function tactics(){content.append(heading('Recognize the opportunity','Tactics','Train online with Chess Tempo, or work through your own local problem sets.'));const grid=h('div.cards-grid');content.append(grid);grid.append(h('section.card.study-card',[h('div.eyebrow',{text:'Chess Tempo'}),h('h3',{text:'Your tactics trainer'}),h('p.muted',{text:'We recommend Chess Tempo as the best place to train tactics. Use your own account and training history. The native app opens the trainer in its own embedded window.'}),button('Open Chess Tempo',async()=>{if(window.pywebview?.api?.open_tactics)await window.pywebview.api.open_tactics();else window.open('https://chesstempo.com/chess-tactics/','_blank','noopener');},'primary')]));const puzzles=state.collections.filter(c=>c.kind==='puzzles'||/tactic|puzzle|problem/i.test(c.name));grid.append(h('section.card.study-card',[h('div.eyebrow',{text:'Offline problem sets'}),h('h3',{text:'Train your own positions'}),h('p.muted',{text:'Import your authorized PGN exports into a collection named Tactics. Open a problem and choose Train blindfolded to recall its solution.'}),button('Import problem set',()=>go('imports')),...puzzles.map(c=>button(c.name+' · '+c.games,()=>{state.filters={collection:String(c.id),kind:c.kind||'games'};go('database');}))]));}
+  const tactics=()=>PuzzlesView.mount(content,{...shared(),extras:tacticsExtras});
+  function choosePromotion(choose){modal('Promote pawn',(body,close)=>body.append(h('div.toolbar',[['q','Queen'],['r','Rook'],['b','Bishop'],['n','Knight']].map(([p,name])=>button(name,()=>{close();choose(p);})))));}
+  function tacticsExtras(){const grid=h('div.cards-grid.puzzle-extras');grid.append(h('section.card.study-card',[h('div.eyebrow',{text:'Chess Tempo'}),h('h3',{text:'Your tactics trainer'}),h('p.muted',{text:'We recommend Chess Tempo as the best place to train tactics. Use your own account and training history. The native app opens the trainer in its own embedded window.'}),button('Open Chess Tempo',async()=>{if(window.pywebview?.api?.open_tactics)await window.pywebview.api.open_tactics();else window.open('https://chesstempo.com/chess-tactics/','_blank','noopener');},'primary')]));const puzzles=state.collections.filter(c=>c.kind==='puzzles'||/tactic|puzzle|problem/i.test(c.name));grid.append(h('section.card.study-card',[h('div.eyebrow',{text:'Offline problem sets'}),h('h3',{text:'Train your own positions'}),h('p.muted',{text:'Import your authorized PGN exports into a collection named Tactics. Open a problem and choose Train blindfolded to recall its solution.'}),button('Import problem set',()=>go('imports')),...puzzles.map(c=>button(c.name+' · '+c.games,()=>{state.filters={collection:String(c.id),kind:c.kind||'games'};go('database');}))]));return grid;}
   // A lichess personal access token, kept in the local library and never handed back
   // out to the page. It is what makes private studies reachable: without study:read
   // lichess will not even admit an unlisted study exists.
@@ -1751,7 +1862,7 @@
     const enabled=h('input',{type:'checkbox'});
     const every=select([['5','Every 5 minutes'],['15','Every 15 minutes'],['30','Every half hour'],
                         ['60','Every hour'],['180','Every three hours'],['720','Twice a day']],'15');
-    const collection=h('input',{value:'My lichess games'});
+    const collection=h('input',{'data-suggest':'collection',autocomplete:'off',value:'My lichess games'});
     const most=select([['10','10'],['50','50'],['100','100'],['300','300']],'50');
     const rated=h('input',{type:'checkbox'});
     const indexAfter=h('input',{type:'checkbox'});
@@ -1832,7 +1943,7 @@
         status.textContent=data.can_read_studies===false
           ?'This token cannot read studies. Create a new one including study:read to import private studies.':'';
         token.value='';token.placeholder='Stored — paste a new token to replace it';
-        actions.append(button('Import my studies',()=>lichessStudies()),
+        actions.append(button('Import all my studies',async()=>{await api('lichess/studies/sync',{});await go('imports');document.querySelector('.study-sync')?.scrollIntoView({block:'center'});}),button('Choose studies',()=>lichessStudies(),'quiet'),
           button('Import my games',()=>go('imports')),
           button('Forget this token',async()=>{CaissaAccount.set(await api('lichess/account',null,'DELETE'));await refresh();App.toast('The lichess token was removed from your library.');},'danger'));
         watcher.replaceChildren(autoImportControls());
@@ -1869,7 +1980,7 @@
       // "john games" will go looking for afterwards.
       const filing=select([['each','A collection per study, named after it'],
                            ['one','One collection for all of them']],'each');
-      const collection=h('input',{value:'Lichess studies'});
+      const collection=h('input',{'data-suggest':'collection',autocomplete:'off',value:'Lichess studies'});
       const collectionField=field('Collection name',collection);
       filing.addEventListener('change',()=>{collectionField.hidden=filing.value!=='one';});
       const asRepertoire=h('input',{type:'checkbox'});
@@ -1945,9 +2056,9 @@
     sections.forEach(n=>n.remove());content.append(tabs,pane);show(...groups[0]);applyPrefs();}
   document.addEventListener('DOMContentLoaded',async()=>{
     await App.persistenceReady;
-    LibraryTools.init({h,api,button,field,select,heading,openGame,resizeBoard,actions,actionRow,menu,
+    LibraryTools.init({askWho:text=>Home.askWho(shared(),text,()=>go('openingbook')),h,api,button,field,select,heading,openGame,resizeBoard,actions,actionRow,menu,
       // From a node in the tree to the games that made it, without retyping a FEN.
-      browsePosition:fen=>{state.filters={position:fen,kind:''};state.offset=0;return go('database');},
+      sparFrom,browsePosition:fen=>{state.filters={position:fen,kind:''};state.offset=0;return go('database');},
       // The explorer keeps its own orientation, separate from the analysis board's.
       explorerOrientation:()=>state.prefs.explorerOrientation||state.prefs.orientation||'w',
       saveExplorerOrientation:act(async side=>{state.prefs.explorerOrientation=side;await savePrefs();}),
@@ -1955,30 +2066,30 @@
       explorerPrefill:()=>{const carried=state.explorerPrefill;state.explorerPrefill=null;return carried;},
       analyzeFen});
     const initial=location.hash;const originalGo=go; // App boots first so the original trainer stays intact.
-    const root=document.getElementById('workspace');nav=h('nav.module-nav',{'aria-label':'Workspace'});
-    // Grouped by what the reader is doing — keeping games, studying them, training —
-    // rather than one list of thirteen. Settings sits apart at the end.
-    for(const group of ['Library','Study','Train','']){
-      const section=h('div.nav-group'+(group?'':'.nav-group-end'),group?[h('div.nav-label',{text:group})]:[]);
-      modules.filter(m=>m[3]===group).forEach(([id,icon,title])=>{const b=h('button',{onclick:()=>{if(state.analysisCleanup){state.analysisCleanup();state.analysisCleanup=null;}go(id);}},[h('span',{'aria-hidden':true,text:icon}),title]);b.dataset.view=id;section.append(b);});
-      nav.append(section);}
-    // The same masthead the trainer has always had, so every section is branded the
-    // same way instead of one reading "Workspace / Database" and another "Caissa".
-    crumb=h('span.tag',{text:'Database'});content=h('div.desk-body');root.append(h('aside.sidebar',[
-      h('div.caissa-brand',[h('img',{src:'assets/caissa-128.png',alt:'Caissa, muse of chess'}),h('div',[h('strong',{text:'Caissa'}),h('small',{text:'THE CHESS STUDY'})])]),
-      nav,h('div.sidebar-foot',[h('img',{src:'assets/caissa-128.png',alt:'Caissa',width:48,height:48}),h('b',{text:'Your chess. Your library.'}),h('span',{text:'Local files · portable PGN'})])]),
-      h('div.desk',[h('header.desk-top',[
-        h('div.brand',[h('img.brand-mark',{src:'assets/caissa-128.png',alt:'',width:28,height:28}),
-          h('span.logo',{text:'Caissa'}),crumb]),
-        h('span.local-badge',{text:'Local library'})]),content]));
-    try{const pref=await api('settings/appearance');state.prefs=JSON.parse(pref.value||'{}');}catch(err){/* Defaults remain usable if settings are unavailable. */}applyPrefs();ChessSounds.configure(state.prefs);
+    const root=document.getElementById('workspace');
+    nav=h('nav.module-nav',{'aria-label':'Pages in this section'});
+    groups=h('nav.group-nav',{'aria-label':'Sections'},['Home','Games','Analysis','Train'].map(group=>{
+      const b=h('button',{type:'button',text:group,onclick:act(()=>go(lastIn[group]||modules.find(m=>m[2]===group)[0]))});b.dataset.group=group;return b;}));
+    const settingsButton=h('button',{type:'button',text:'Settings',onclick:act(()=>go('settings'))});settingsButton.dataset.group='';
+    groups.append(settingsButton);
+    content=h('div.desk-body');
+    root.append(h('header.topbar',[h('div.topbar-row',[h('button.topbar-brand',{type:'button','aria-label':'Caissa, home',onclick:act(()=>go('home'))},[
+        h('img',{src:'assets/caissa-128.png',alt:'',width:30,height:30}),h('span',{text:'Caissa'})]),groups,h('button.topbar-find',{type:'button','aria-label':'Find anything',onclick:()=>Guide.find()},[h('span',{text:'Find…'}),h('kbd',{text:/Mac/.test(navigator.platform)?'⌘K':'Ctrl K'})]),...AccountChip.mount(shared())]),nav]),
+      h('div.desk',{role:'main'},[content]));
+    try{const pref=await api('settings/appearance');state.prefs=JSON.parse(pref.value||'{}');}catch(err){/* Defaults remain usable if settings are unavailable. */}
+    // The board page was rearranged: engine above the moves, as on lichess. An arrangement
+    // saved for the old page would hide that, so it is let go once.
+    if(state.prefs.layoutVersion!==2){delete state.prefs.analysisLayout;state.prefs.layoutVersion=2;}applyPrefs();ChessSounds.configure(state.prefs);
+    Guide.init(shared());
     window.Caissa={state,api,go,serialize,openGame};window.addEventListener('beforeunload',e=>{
       if(state.boards.length){stashBoard();state.prefs.analysisLayout=state.boards[0].layout;
         fetch('/api/settings/appearance',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({value:JSON.stringify(state.prefs)}),keepalive:true}).catch(()=>{});}
       if(state.dirty||state.boards.some(b=>b.dirty)){e.preventDefault();e.returnValue='';}});
     watchImport();enableDropImport();
-    JobProgress.watch('index');
-    window.addEventListener('caissa-task-complete',()=>refreshMeta().catch(()=>{}));
-    await go(initial.startsWith('#workspace/')?initial.split('/')[1]:'database');
+    JobProgress.watch('index');JobProgress.watch('studies');
+    window.addEventListener('caissa-task-complete',()=>refreshMeta().then(()=>window.dispatchEvent(new Event('caissa-library-changed'))).catch(()=>{}));
+    // Account syncs start on the server's own clock. The account in the top corner notices
+    // them, puts their progress on show, and so gets the list refreshed once they finish.
+    await go(initial.startsWith('#workspace/')?initial.split('/')[1]:new URLSearchParams(location.search).get('reader')==='1'?'books':'home');
   });
 })();

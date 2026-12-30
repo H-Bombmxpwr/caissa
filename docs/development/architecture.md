@@ -29,9 +29,9 @@ Twice, on purpose.
   alone: hashing positions for the index, validating a FEN, and replaying a repertoire
   PGN. It is perft-verified against the same positions.
 
-The server never needs chess rules to import a file. Splitting PGN, reading tags and
-pulling out the main line are text operations, which is why a hundred-thousand-game
-archive imports without a rules engine touching it.
+Splitting PGN, reading tags and pulling out the main line are text operations. The server
+needs the rules during an import only to name the opening of a game whose file does not, so
+`Chess.move` looks up the one move a SAN names instead of listing every legal move.
 
 ## Concurrency
 
@@ -58,6 +58,16 @@ system — state changes call a render function.
 | `engine.js` | chess rules in the browser |
 | `pgn.js` | PGN reading with variations |
 | `notation.js` | the two notation layouts |
+| `games.js` | the game list: only the visible rows exist, pages are fetched as they come near |
+| `review.js` | evaluation graph, accuracy, learning from mistakes |
+| `puzzles.js`, `rush.js` | rated puzzles, and the rush and own-games modes |
+| `endgames.js` | endgame practice, judged by the tablebase |
+| `home.js` | Today, goals, streak and the progress charts |
+| `account.js` | the linked account and its sync status in the top bar |
+| `coach.js` | repertoire gaps, the weekly summary and the backup card |
+| `mentor.js` | the master-games and lichess-studies cards |
+| `books.js` | the bookshelf and reader |
+| `guide.js` | the tour, the Help page and quick search |
 | `library-tools.js` | PDF reader, opening book, position library |
 | `sounds.js` | sample sets, fallbacks and the synthesized presets |
 | `app.js`, `drills/l1..l7.js` | the blindfold trainer |

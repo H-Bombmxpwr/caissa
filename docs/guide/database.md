@@ -78,6 +78,8 @@ publication and variation name. Every word you type must match somewhere, so
 > the middle of a tournament's name, then needs the matching field in **Filters**,
 > which always searches anywhere. Below that size nothing changes.
 
+Each filter in force is shown as a chip above the list; click one to drop it.
+
 **Filters** opens the full form. Every field narrows the same search, and they combine:
 
 - **Player**, with colour and outcome read from the player you name. "Fischer, as
@@ -86,7 +88,12 @@ publication and variation name. Every word you type must match somewhere, so
   so it finds the same openings in PGNs that carry no opening name at all.
 - **ECO from / through**, rating bounds for either or each player, dates played, dates
   added, game length in plies, tags, annotation status, and import source.
+- **Time control**, also beside the search box: bullet, blitz, rapid, classical.
 - **Position FEN**, which searches the position index rather than the tags.
+- **Material**, such as `KRPP v KRP` or `R+2P vs R`, whichever side has which. It finds games
+  where that balance stood on the board, not ones that passed through it in the middle of an
+  exchange, and it covers balances of 18 men or fewer. It needs the same position index;
+  games indexed before this search existed are read once more by **Index positions**.
 - The ChessBase tag block: team, player title, FIDE ID, event type, source publication,
   variation name, and the tournament's own date.
 
@@ -98,6 +105,11 @@ the file you are searching.
 
 ## Sorting
 
+Click a column heading to sort by it and again to reverse it. **Shift-click** a second
+heading to settle ties: White, then Shift-click Date, lists each player's games in date
+order. The list is one continuous scroll, and it is where you left it when you come back
+from a game.
+
 | Sort | Order |
 | --- | --- |
 | Recently added | newest import first |
@@ -107,6 +119,16 @@ the file you are searching.
 | Highest rated | by the stronger of the two ratings |
 | White player / Black player / Result / ECO / Opening / Annotator | alphabetical |
 | Longest games | by ply count |
+
+## Working on many games
+
+Tick games with the box at the left of each row. **Shift-click** takes a range, and the box
+in the heading takes every game the filters match, including those not on screen. The bar
+that appears can tag them, add them to a collection, move them, export them as one PGN, or
+delete them.
+
+**Find duplicates**, in the ⋯ menu, looks for the same game saved more than once and lets
+you choose what goes.
 
 ## Deleting games
 
@@ -121,7 +143,7 @@ that offers to remove files.
 
 ## Undoing an import
 
-Every import is a batch. **Import games → Recent imports** lists them with the count each
+Every import is a batch. **Import & sync → Recent imports** lists them with the count each
 added, and **Undo import** removes exactly those games — not duplicates that were
 already in your library, and not games another import added to the same collection.
 

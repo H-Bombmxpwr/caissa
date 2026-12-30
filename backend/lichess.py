@@ -143,8 +143,18 @@ def _user_games_url(user, max_games=None, color=None, rated=None, perf=None, sin
                                         urllib.parse.urlencode(params))
 
 
+def count_user_games(user, token=None):
+    """How many games the account has, or 0 if lichess will not say: a bar without an end
+    is a nuisance, and never a reason for the import itself to fail."""
+    try:
+        found = json.loads(_request(API + "/api/user/" + urllib.parse.quote(user), "application/json", token=token))
+        return int((found.get("count") or {}).get("all") or 0)
+    except (OSError, ValueError, TypeError, AttributeError, RateLimited):
+        return 0
+
+
 def import_all_user_games(library, user, collection, token=None, batch_size=200,
-                          progress=None, **selection):
+                          progress=None, max_games=None, **selection):
     """Stream a whole lichess account into the library, however many games that is.
 
     Asking for every game means not knowing how many are coming, which rules out
@@ -154,8 +164,9 @@ def import_all_user_games(library, user, collection, token=None, batch_size=200,
 
     `selection` takes the same narrowing arguments as `user_games` — color, rated,
     perf, since, until — so "every rated blitz game since 2023" is one call.
+    `progress` is told how many games have arrived, saved or not, every few games.
     """
-    url = _user_games_url(user, max_games=None, **selection)
+    url = _user_games_url(user, max_games=max_games, **selection)
     throttle = api_throttle
     throttle.wait()
     headers = {"Accept": "application/x-chess-pgn", "User-Agent": USER_AGENT}
@@ -166,6 +177,7 @@ def import_all_user_games(library, user, collection, token=None, batch_size=200,
     totals = {"added": 0, "duplicates": 0, "skipped": 0, "linked": 0}
     batch, chunk = [], []
     landed = {}
+    received = 0
 
     def flush():
         if not batch:
@@ -175,8 +187,6 @@ def import_all_user_games(library, user, collection, token=None, batch_size=200,
             totals[key] += result.get(key, 0)
         landed.update(collection_id=result.get("collection_id"), collection=result.get("collection"))
         batch.clear()
-        if progress:
-            progress(totals["added"] + totals["duplicates"], 0)
 
     try:
         with urllib.request.urlopen(request, timeout=300) as response:
@@ -186,11 +196,17 @@ def import_all_user_games(library, user, collection, token=None, batch_size=200,
                 if line.startswith("[Event ") and chunk:
                     batch.append("".join(chunk))
                     chunk = []
+                    received += 1
+                    if progress and received % 10 == 0:
+                        progress(received)
                     if len(batch) >= batch_size:
                         flush()
                 chunk.append(line)
         if chunk:
             batch.append("".join(chunk))
+            received += 1
+        if progress:
+            progress(received)
         flush()
     except urllib.error.HTTPError as err:
         if err.code == 429:

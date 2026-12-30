@@ -1,0 +1,157 @@
+"""Imports always show what they are doing, and lichess downloads offer the token first."""
+import os
+import sys
+import tempfile
+import threading
+import time
+from functools import partial
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from playwright.sync_api import Error, expect, sync_playwright
+
+
+def launch(pw):
+    if os.environ.get('BROWSER') == 'webkit':               # what the Mac app draws with
+        return pw.webkit.launch(headless=True)
+    try:
+        return pw.chromium.launch(channel='msedge', headless=True)
+    except Error:
+        return pw.chromium.launch(headless=True)
+
+
+def game(i, extra=''):
+    return '[Event "E"]\n[Site "https://lichess.org/x%06d"]\n[White "me"]\n[Black "r%d"]\n[Result "1-0"]\n%s\n1. e4 e5 1-0' % (i, i, extra)
+
+
+with tempfile.TemporaryDirectory(prefix='caissa-imports-') as data:
+    os.environ['DATA_DIR'] = data
+    import server
+    from backend import lichess
+    server.Handler.log_message = lambda *args: None
+    api = server.api
+    api.library.setting('appearance', '{"tour": "skipped"}')
+    api.library.setting('sync_options', '{"index": false, "automatic": false}')
+    gate = threading.Event()
+    asked = []
+
+    def download(library, user, collection, token=None, progress=None, **rest):
+        asked.append((user, token))
+        for done in (0, 120, 300):
+            progress(done)
+            time.sleep(.3)
+        gate.wait(60)
+        return library.add_games('\n\n'.join(game(i) for i in range(5)), collection)
+
+    def account(token):
+        if token != 'lip_good':
+            raise PermissionError('lichess does not recognise that token')
+        return {'username': 'me', 'scopes': ['study:read'], 'can_read_studies': True}
+    shots = os.environ.get('SHOTS')
+    httpd = ThreadingHTTPServer(('127.0.0.1', 0), partial(server.Handler, directory=str(ROOT)))
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    try:
+        with patch.object(lichess, 'import_all_user_games', download), patch.object(lichess, 'account', account), \
+                patch.object(lichess, 'count_user_games', lambda *a: 1200), \
+                patch.object(lichess, 'studies', lambda *a: [{'id': 's%d' % i, 'name': 'Study %d' % i, 'updated_at': 5} for i in range(3)]), \
+                patch.object(lichess, 'study_pgn', lambda sid, token=None: game(900 + int(sid[1]), '[ChapterURL "https://lichess.org/study/%s/c"]\n' % sid)), \
+                sync_playwright() as pw:
+            browser = launch(pw)
+            page = browser.new_page(viewport={'width': 1300, 'height': 1000})
+            errors = []
+            page.on('pageerror', lambda e: errors.append(str(e)))
+            page.goto('http://127.0.0.1:%d' % httpd.server_port)
+            page.wait_for_selector('.home-grid')
+            chip = page.locator('.account-chip')
+            expect(chip).to_contain_text('Connect')
+            page.evaluate("Caissa.go('imports')")
+
+            # ---- the token comes before the download
+            page.get_by_label('Account name', exact=True).fill('me')
+            page.get_by_role('button', name='Add and sync', exact=True).click()
+            dialog = page.locator('dialog')
+            expect(dialog).to_contain_text('60 a second')
+            if shots:
+                page.wait_for_timeout(300)
+                page.screenshot(path=shots + '-token.png')
+            assert not asked and not api.sync.accounts(), 'nothing starts while the question is open'
+            dialog.get_by_label('Paste the token here').fill('lip_bad')
+            dialog.get_by_role('button', name='Connect and import', exact=True).click()
+            page.get_by_text('does not recognise that token').wait_for()
+            dialog.get_by_label('Paste the token here').fill('lip_good')
+            dialog.get_by_role('button', name='Connect and import', exact=True).click()
+            page.wait_for_selector('dialog', state='detached')
+
+            # ---- the page and the corner both count
+            row, corner = page.locator('.sync-account'), page.locator('.job-progress-card[data-job=import]')
+            for place in (row, corner):
+                expect(place).to_contain_text('300 of 1,200 games · 25%')
+                assert place.locator('progress').evaluate('b=>b.value') == 25
+            assert asked == [('me', 'lip_good')], asked
+            expect(chip).to_contain_text('Syncing · 25%')
+
+            # ---- studies asked for meanwhile say what they are waiting for, and then run
+            studies = page.locator('.study-sync')
+            studies.get_by_role('button', name='Import all my studies', exact=True).click()
+            expect(studies).to_contain_text('Waiting for your other import to finish. 3 studies are next')
+            waiting = page.locator('.job-progress-card[data-job=studies]')
+            expect(waiting).to_contain_text('Waiting for another import')
+            assert waiting.locator('progress').evaluate("b=>b.matches(':indeterminate')&&b.getBoundingClientRect().width>100")
+            if shots:
+                page.wait_for_timeout(500)
+                page.screenshot(path=shots + '-running.png')
+            page.evaluate("Caissa.go('home')")
+            expect(corner).to_contain_text('300 of 1,200')
+            gate.set()
+            expect(corner).to_contain_text('5 added')
+            expect(waiting).to_contain_text('3 studies · 3 chapters added')
+            page.evaluate("Caissa.go('imports')")
+            expect(page.locator('.sync-account')).to_contain_text('synced just now · 5 new games')
+            expect(chip).to_contain_text('Synced just now')
+            page.evaluate("Caissa.api('sync/options',{automatic:true},'PUT').then(AccountChip.refresh)")
+            expect(chip).to_contain_text('Up to date')
+            chip.click()
+            menu = page.locator('.account-pop')
+            expect(menu).to_contain_text('3 in Caissa')
+            if shots:
+                page.wait_for_timeout(300)
+                page.screenshot(path=shots + '-chip.png', clip={'x': 700, 'y': 0, 'width': 600, 'height': 300})
+            menu.get_by_role('button', name='Sync now', exact=True).click()
+            expect(menu).to_be_hidden()
+            page.wait_for_function("async()=>!(await Caissa.api('me/account')).syncing")
+
+            # ---- linked, but nothing keeps the games coming: that is said, and mended from here
+            page.evaluate("Caissa.api('sync').then(s=>Caissa.api('sync/'+s.accounts[0].id,null,'DELETE')).then(AccountChip.refresh)")
+            expect(chip).to_contain_text('Games not syncing')
+            chip.click()
+            menu.get_by_role('button', name='Keep my games up to date', exact=True).click()
+            expect(chip).to_contain_text('Up to date')
+            for width in (820, 420):
+                page.set_viewport_size({'width': width, 'height': 900})
+                assert page.evaluate('document.documentElement.scrollWidth-innerWidth') <= 0, width
+                expect(chip).to_be_visible()
+                if shots:
+                    page.screenshot(path=shots + '-chip%d.png' % width, clip={'x': 0, 'y': 0, 'width': width, 'height': 120})
+            page.set_viewport_size({'width': 1300, 'height': 1000})
+
+            # ---- connected, so nobody is asked again; and any player can be fetched
+            gate.clear()
+            page.get_by_label('Username', exact=True).fill('other')
+            page.get_by_label('Import every game on the account').check()
+            page.get_by_role('button', name='Import account games', exact=True).click()
+            expect(corner).to_contain_text('300 of 1,200 games')
+            assert page.locator('dialog').count() == 0
+            gate.set()
+            page.get_by_text('Added 0 games', exact=False).wait_for()
+            assert not errors, errors
+            browser.close()
+            print('imports browser: ok')
+    finally:
+        gate.set()
+        httpd.shutdown()
+        httpd.server_close()
+        api.engine.stop()
+        api.library.close()

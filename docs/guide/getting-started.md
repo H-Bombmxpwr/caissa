@@ -51,6 +51,8 @@ library/
   reference/          large PGNs attached in place, never copied
   studies/            study folders, with a study.json manifest each
   books/              PDFs you have added
+  master-archives/    player archives already downloaded; safe to delete
+  backups/            backups you have made
 ```
 
 A good starting setup is your own games imported from Lichess, a large reference base
@@ -66,32 +68,53 @@ actually study. [A reference base](reference-base.md) walks through it.
 Move the library somewhere else from **Settings → Storage folder**. The change takes
 effect at the next launch, and the current library stays active until then.
 
+## Backing up
+
+**Settings → Library & storage → Make a backup** packs your games, repertoires, studies, books, goals and
+puzzles into one file. **Save a copy** puts it wherever you like. Another disk is safest, because the
+original stays in `backups` inside the library.
+
+**Restore** checks a backup first and changes nothing until you close Caissa and open it again. The library
+it replaces is kept beside it in a `before-restore-…` folder, which you can delete once you are happy.
+
+Two things are left out: your lichess token, so a new computer has to connect again, and attached
+reference databases. Copy those PGN files into `reference/` yourself.
+
 ## Your first session
 
-1. **Import something.** Go to **Import games** and either choose a PGN file or paste
+1. **Import something.** Go to **Games → Import & sync** and either choose a PGN file or paste
    one in. Name the collection first — it is required, because an unnamed pile of games
    is what makes a database hard to use later.
 2. **Look at the list.** The **Database** module shows what you imported. Sort it,
    search it, and use **Filters** for anything more specific than the search box.
 3. **Open a game.** Double-click a row. The analysis board opens with the moves, the
    engine panel and the context tabs.
-4. **Turn on the engine.** Tick **Live analysis**. Stockfish runs locally and the board
+4. **Turn on the engine.** Switch on **Live analysis**, or press `L`. Stockfish runs locally and the board
    draws an arrow per line, each in its own colour.
 5. **Keep something.** Select the move you care about and choose **Add to repertoire**,
    or pin a note to the position from the **Study** tab.
 
-## The modules
+## The pages
 
-| Module | What it is for |
+The bar at the top has four sections, **Home**, **Games**, **Analysis** and **Train**, with
+**Settings** and **Find** (`⌘K` or `Ctrl+K`) at the right. The row beneath it lists the pages of the section you are in.
+
+| Page | What it is for |
 | --- | --- |
-| **Database** | every game, with search, filters, sorting and bulk deletion |
+| **Today** | your daily plan, streak and path to master |
+| **Progress** | rating, accuracy and results over time |
+| **Help** | what every page does, and the guided tour |
+| **Database** | every game, with search, filters, sorting and tools for many games at once |
 | **Analysis board** | one game at a time: moves, engine, notes, context, panels |
 | **Repertoire** | your opening lines, and the drills that rehearse them |
-| **Master games** | building a reference library from free collections |
-| **Import games** | PGN, archives, URLs, online accounts, lichess studies |
+| **Master games** | one master's games in one opening, and large reference databases |
+| **Opening explorer** | your own opening tree, any player's, or a reference database |
+| **Player lab** | a report on any player, with a game plan against them |
+| **Import & sync** | accounts that stay up to date, PGN, archives, URLs, lichess studies |
 | **Study folders** | organising collections into folders on disk |
-| **Tactics** | Chess Tempo, plus your own problem sets |
-| **Books** | PDFs, readable beside the board |
+| **Puzzles** | rated lichess puzzles, puzzles from your own games, and Puzzle Rush |
+| **Endgames** | essential endings played against perfect defence |
+| **Books** | your PDFs, with a board and notes beside the page |
 | **Blindfold** | the seven-level visualisation trainer |
 | **Settings** | board, pieces, sounds, storage, and your lichess account |
 
@@ -101,7 +124,9 @@ Everything that matters works with no connection: your games, the engine, the bu
 opening book, your PDFs, and every blindfold exercise. Only these need the network, and
 each says so when it cannot reach it:
 
-- importing from lichess or chess.com
+- importing or syncing from lichess or chess.com
+- downloading the puzzle set (once; solving is offline)
+- fetching a master's games
 - the online opening explorer (Masters and rated games)
 - the seven-piece endgame tablebase
 - Wikipedia background on the **Facts** tab

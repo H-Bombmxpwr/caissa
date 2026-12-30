@@ -110,13 +110,12 @@
    viewport - the unused space below the blindfold trainer. A transparent root hands
    the canvas back to the body's own background, in both themes. */
 html{background:transparent}
-.dark-theme{color-scheme:dark;--bg:#191e22;--bg-2:#232a2f;--bg-3:#2b343a;--border:#414b52;--text:#d4dbdc;--text-strong:#edf2ed;--text-dim:#abb8b9;--accent:#8fc9a5;--good:#8fc9a5}
-.dark-theme .desk-top,.dark-theme #trainer header.top{background:var(--bg-2)}
+.dark-theme{color-scheme:dark;--bg:#191e22;--bg-2:#232a2f;--bg-3:#2b343a;--border:#414b52;--text:#d4dbdc;--text-strong:#edf2ed;--text-dim:#abb8b9;--accent:#8fc9a5;--good:#8fc9a5}.dark-theme #trainer header.top{background:var(--bg-2)}
 .dark-theme table.games th,.dark-theme .note-card,.dark-theme .result-pill{background:var(--bg-3);color:var(--text)}
 .dark-theme table.games tbody tr:hover,.dark-theme table.games tbody tr.selected{background:#34483e}
 .dark-theme table.games td,.dark-theme .engine-line,.dark-theme .context-item{border-color:var(--border)}
 .dark-theme .status-message{color:var(--accent)}
-.bottom img{vertical-align:middle;margin-right:12px}.sidebar-foot img{display:block;margin:0 auto 12px}
+.bottom img{vertical-align:middle;margin-right:12px}
 .cg-wrap{touch-action:none}.cg-pieces piece.dragging{will-change:transform}
 @media(max-width:1400px){.analysis-grid{grid-template-columns:minmax(260px,var(--board-size,1fr)) minmax(0,1fr)}.dock-splitter{display:none}.dock-side{grid-column:1/-1}}
 @media(max-width:950px){.library-grid{grid-template-columns:minmax(0,1fr) 220px}.library-aside{display:grid}.analysis-grid{grid-template-columns:minmax(0,1fr)}.analysis-board{width:min(100%,var(--board-size,650px))}.dock-main,.dock-side{grid-column:auto}}

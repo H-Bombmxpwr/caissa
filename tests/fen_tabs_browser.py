@@ -34,7 +34,7 @@ with tempfile.TemporaryDirectory(prefix='caissa-browser-') as data:
             errors=[]
             page.on('pageerror',lambda e:(errors.append(str(e)),print('Browser error:',e,flush=True)))
             page.on('dialog',lambda d:d.accept())
-            page.goto(url)
+            page.goto(url+'/#workspace/database')
             page.wait_for_function('window.Caissa && document.querySelector(".games")')
             page.evaluate("Caissa.go('analysis')")
             page.wait_for_selector('.fen-input')
