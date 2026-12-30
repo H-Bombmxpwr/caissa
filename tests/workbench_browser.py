@@ -444,9 +444,7 @@ with tempfile.TemporaryDirectory(prefix='caissa-browser-') as data:
             assert page.locator('.context-tabs button.active').inner_text()=='Collection tree'
             page.get_by_role('button',name='Reference databases',exact=True).click()
             page.get_by_label('Reference database',exact=True).select_option('local')
-            page.get_by_text('Add another collection to the tree',exact=True).click()
-            page.get_by_label('Collection to index',exact=True).select_option(label='Annotated tests (1)')
-            page.get_by_role('button',name='Index positions',exact=True).click()
+            page.evaluate("Caissa.api('positions',{})")
             wait_until(page, 'async()=>!(await Caissa.api("study/index")).running')
             page.get_by_role('button',name='Refresh opening book',exact=True).click()
             page.locator('.book-move').get_by_role('button',name='e4',exact=True).wait_for()

@@ -211,6 +211,8 @@ refused with `403`.
 | `PUT` | `/api/me/goals` | `{daily, counts, rest_days, stage}` |
 | `POST` | `/api/me/did` | count practice — `{kind, count}` |
 | `GET` | `/api/me/progress` | ratings, accuracy and results — `speed`, `months` |
+| `GET` / `PUT` | `/api/positions` | what can be found by position / `{games, studies}` switches for doing it automatically |
+| `POST` | `/api/positions`, `/api/positions/new` | read everything or one `{collection}` / read what is new, if that is switched on |
 | `GET` | `/api/me/account` | the linked account and how current its games and studies are |
 | `GET` | `/api/me/week` | one week beside the one before — `back` weeks, 0 for this one |
 | `GET` / `POST` | `/api/me/gaps` | replies the repertoires do not answer / `{ignore: id}` or `{restore: true}` |

@@ -119,6 +119,8 @@ class Study:
                 db.execute("INSERT OR REPLACE INTO settings VALUES ('backfill:indexed_games','1')")
         self.lock = threading.Lock()
         self.state = {'running': False, 'done': 0, 'errors': 0, 'total': 0, 'collection': None}
+        self.queue = []
+        self.unreadable = {}                                # game id: the text that would not replay
 
     def index(self, collection):
         info = self.library.collection(collection)
@@ -126,12 +128,60 @@ class Study:
             raise ValueError('Choose an existing collection')
         with self.lock:
             if self.state['running']:
-                raise ValueError('Position indexing is already running')
+                if ([info['id']], info['name']) not in self.queue:
+                    self.queue.append(([info['id']], info['name']))
+                return self.state.copy()
             self.state = dict(running=True, done=0, errors=0, total=0, collection=info['name'])
-        threading.Thread(target=self._index, args=(info['id'],), daemon=True).start()
+        threading.Thread(target=self._run, args=([info['id']],), daemon=True).start()
         return self.state.copy()
 
+    def unindexed(self, collections):
+        """Games in these collections still to be indexed, leaving out any that have failed."""
+        out = []
+        for start in range(0, len(collections), 400):
+            part = collections[start:start + 400]
+            marks = ','.join('?' * len(part))
+            out += [r[0] for r in self.library.connect().execute('''SELECT g.id, g.signature FROM games g
+                WHERE (g.collection_id IN (%s) OR g.id IN
+                    (SELECT game_id FROM game_collections WHERE collection_id IN (%s)))
+                AND NOT (EXISTS (SELECT 1 FROM positions p WHERE p.game_id=g.id)
+                         AND EXISTS (SELECT 1 FROM material_games m WHERE m.game_id=g.id))''' % (marks, marks),
+                list(part) * 2) if self.unreadable.get(r[0]) != r[1]]
+        return list(dict.fromkeys(out))
+
+    def index_later(self, collections, label):
+        """Index what is missing from these collections, after anything already being indexed.
+
+        For work nobody is waiting on: it never refuses, and says nothing if nothing is missing.
+        """
+        collections = list(collections)
+        if not self.unindexed(collections):
+            return False
+        with self.lock:
+            if self.state['running']:
+                if (collections, label) not in self.queue:
+                    self.queue.append((collections, label))
+                return True
+            self.state = dict(running=True, done=0, errors=0, total=0, collection=label)
+        threading.Thread(target=self._run, args=(collections, True), daemon=True).start()
+        return True
+
     def _index(self, collection_id):
+        self._run([collection_id])
+
+    def _run(self, collections, automatic=False):
+        while collections:
+            self._index_games(collections, automatic)
+            with self.lock:
+                collections, label = self.queue.pop(0) if self.queue else (None, None)
+                if collections:                             # one job after another reads as one task
+                    automatic = True
+                    self.state = dict(running=True, done=0, errors=0, total=0, collection=label)
+                else:
+                    self.state['running'] = False
+        self.library.close()
+
+    def _index_games(self, collections, automatic):
         db = self.library.connect()
         pending = []
         def flush():
@@ -148,12 +198,9 @@ class Study:
                     db.execute('INSERT OR IGNORE INTO material_games VALUES (?)', (game_id,))
             pending.clear()
         try:
-            ids = [r[0] for r in db.execute('''SELECT g.id FROM games g
-                WHERE (g.collection_id=? OR g.id IN
-                    (SELECT game_id FROM game_collections WHERE collection_id=?))
-                AND NOT (EXISTS (SELECT 1 FROM positions p WHERE p.game_id=g.id)
-                         AND EXISTS (SELECT 1 FROM material_games m WHERE m.game_id=g.id))''',
-                (collection_id, collection_id))]
+            if not automatic:
+                self.unreadable.clear()                     # asked for by hand: try everything again
+            ids = self.unindexed(collections)
             self.state['total'] = len(ids)
             for game_id in ids:
                 try:
@@ -177,13 +224,11 @@ class Study:
                         flush()
                 except (ValueError, TypeError):
                     self.state['errors'] += 1
+                    self.unreadable[game_id] = signature
                 self.state['done'] += 1
             flush()
         except Exception as err:
             self.state['error'] = str(err)
-        finally:
-            self.state['running'] = False
-            self.library.close()
 
     def position(self, fen):
         key = Chess(fen).key()

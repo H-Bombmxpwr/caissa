@@ -5,6 +5,7 @@ import io
 import json
 import os
 import sys
+import threading
 import time
 import unittest
 import zipfile
@@ -270,6 +271,50 @@ class StudySync(Case):
             self.assertEqual(self.read, [], "lichess allows one export at a time")
         wait(lambda: self.api.study_sync.state["running"])
         self.assertEqual((self.api.study_sync.state["result"]["studies"], self.api.study_sync.state["waiting"]), (2, False))
+
+    def searchable(self):
+        self.settle()
+        return self.lib.connect().execute("SELECT COUNT(*) FROM indexed_games").fetchone()[0]
+
+    def test_studies_are_searchable_as_they_arrive(self):
+        self.sync()
+        self.assertEqual(self.searchable(), 3)
+        # A chapter that changed there is found by its new moves, not its old ones.
+        self.remote["bbbb"] = ["Endgames", 200, {"c3": "1. f4 e5 "}]
+        self.sync()
+        self.assertEqual(self.searchable(), 3)
+        moves = {m["san"] for m in self.api.study.position("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1")["moves"]}
+        self.assertEqual(moves, {"e4", "d4", "f4"})
+
+    def test_indexing_can_be_declined_and_asked_for_later(self):
+        self.call("PUT", "lichess/studies/sync", {"index": False})
+        self.sync()
+        self.assertEqual(self.searchable(), 0)
+        status = self.call("GET", "lichess/studies/sync")
+        self.assertEqual((status["index"], status["unindexed"], status["automatic"]), (False, 3, False))
+        self.call("PUT", "lichess/studies/sync", {"index": True})
+        self.assertEqual(self.searchable(), 3)
+        self.assertEqual(self.call("GET", "lichess/studies/sync")["unindexed"], 0)
+
+    def test_studies_wait_for_an_index_already_running(self):
+        self.lib.add_games(pgn("A", "B"), collection="Games")
+        self.call("PUT", "lichess/studies/sync", {"index": False})
+        self.sync()
+        hold = threading.Event()
+        real = self.api.study._index_games
+        with mock.patch.object(self.api.study, "_index_games", lambda *a: (hold.wait(10), real(*a))):
+            self.api.study.index("Games")
+            self.call("PUT", "lichess/studies/sync", {"index": True})
+            self.assertTrue(self.api.study.index("Games")["running"], "asked twice, queued once")
+            hold.set()
+            self.assertEqual(self.searchable(), 4)
+
+    def test_a_chapter_that_cannot_be_replayed_is_tried_once(self):
+        self.remote["bbbb"][2]["c3"] = "1. e4 e5 2. Ke4 "
+        self.sync()
+        self.assertEqual(self.searchable(), 2)
+        self.assertEqual(self.call("GET", "lichess/studies/sync")["unindexed"], 0)
+        self.assertFalse(self.api.study.index_later([c["id"] for c in self.lib.collections()], "again"))
 
     def test_it_needs_an_account(self):
         self.lib.setting("lichess_token", "")

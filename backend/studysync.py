@@ -57,14 +57,25 @@ class StudySync:
             "(SELECT COUNT(*) FROM lichess_chapters h JOIN games g ON g.id=h.game_id WHERE h.study=s.id) AS chapters "
             "FROM lichess_studies s JOIN collections c ON c.id=s.collection_id ORDER BY s.updated_at DESC")]
         return {**self.state, "studies": studies, "automatic": bool(options.get("automatic")),
+                "index": options.get("index", True),
+                "unindexed": len(self.study.unindexed([s["collection_id"] for s in studies])),
                 "last_synced": options.get("last_synced"), "connected": bool(self.token())}
 
-    def set_automatic(self, wanted):
+    def set_options(self, changes):
         options = self.options()
-        options["automatic"] = bool(wanted)
+        options.update({k: bool(changes[k]) for k in ("automatic", "index") if k in changes})
         self.library.setting("study_sync", json.dumps(options))
         self.apply()
+        if changes.get("index"):
+            self.index()                                    # the ones already here as well
         return self.status()
+
+    def index(self):
+        """Make every imported study searchable by position, if the reader wants that."""
+        if self.options().get("index", True):
+            self.study.index_later([r[0] for r in self.library.connect().execute(
+                "SELECT DISTINCT s.collection_id FROM lichess_studies s JOIN collections c ON c.id=s.collection_id "
+                "ORDER BY 1")], "Lichess studies")
 
     def start(self):
         if not self.token():
@@ -83,6 +94,8 @@ class StudySync:
             self.state["result"] = self.run()
         except Exception as err:                            # noqa: BLE001 - shown on the page
             self.state["error"] = str(err) or type(err).__name__
+        try:
+            self.index()                                    # whatever did arrive, even if the rest did not
         finally:
             self.state["running"] = False
             self.library.close()

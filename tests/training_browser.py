@@ -194,7 +194,7 @@ with tempfile.TemporaryDirectory(prefix='caissa-training-') as data:
             # ---- the explorer opens on my own games, once they are in the tree
             go('openingbook')
             page.locator('.context-tabs button.active', has_text='My openings').wait_for()
-            click('Add them')
+            page.evaluate("Caissa.api('positions',{})")
             page.wait_for_function("fetch('/api/me/index').then(r=>r.json()).then(d=>d.games===0)")
             go('openingbook')
             page.locator('.tree-score', has_text='your score').wait_for()

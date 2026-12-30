@@ -112,6 +112,7 @@
   function studyCard(ctx){
     const {h,api,button,link,go,state,refreshMeta,savePrefs}=ctx;
     const body=h('div.card-pad'),root=h('section.card.study-sync',[h('div.card-head',[h('h2',{text:'My lichess studies'})]),body]);let timer,was=false;
+    const searchable=window.PositionSearch.mention(ctx,'studies','New studies');
     async function start(){draw(await api('lichess/studies/sync',{}));JobProgress.watch('studies');}
     function draw(s){
       clearTimeout(timer);
@@ -126,6 +127,7 @@
         ...(!s.running&&words?[h('p.muted',{role:'status',text:words})]:[]),...(!s.running&&s.error?[h('p.error-message',{text:s.error})]:[]),
         ...(!s.running&&r?.failed?.length?[h('p.error-message',{text:'Could not read: '+r.failed.map(f=>f.name+' ('+f.error+')').join(', ')})]:[]),
         h('label.toolbar',[automatic,'Keep them in step with lichess, checking every hour']),
+        searchable,
         ...(s.studies.length?[h('details',{open:s.studies.length<=8},[h('summary',{text:'Studies in Caissa'}),h('div.study-sync-list',s.studies.map(x=>h('button.linkish',{type:'button',title:'Show its chapters',onclick:async()=>{await refreshMeta();state.filters={kind:'studies',collection:String(x.collection_id)};state.offset=0;await go('database');}},[h('span',{text:x.name}),h('small.muted',{text:x.chapters+(x.chapters===1?' chapter':' chapters')})])))])]:[]));
     }
     function connect(){

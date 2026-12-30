@@ -44,7 +44,10 @@ def classify(sans, start_fen=None, depth=MAX_PLIES):
         return None
     best = None
     for san in sans[:depth]:
-        if not game.move(san):
+        try:                       # a broken game is still named for the moves before the break
+            if not game.move(san):
+                break
+        except (ValueError, KeyError, IndexError):
             break
         found = table.get(game.key())
         if found and (best is None or found[2] >= best[2]):

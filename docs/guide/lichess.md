@@ -44,6 +44,9 @@ account, private and unlisted ones included. If the account is not connected yet
 takes the token. Each study becomes its own collection, filed in a **Lichess studies** folder, and a
 chapter opens from the side its author chose.
 
+Studies can be found by position as soon as they arrive, unless you switch that off under
+[Position search](database.md#position-search).
+
 Run it again, or tick **Keep them in step with lichess**, and only studies that changed are read:
 
 - new chapters are added and changed ones updated in place
@@ -104,7 +107,7 @@ been played since it last looked, and files the answer.
 | Most games per check | a ceiling, so a marathon blitz session cannot flood a check |
 | Collection | where they go — `My lichess games` by default |
 | Rated games only | skips casual games |
-| Index positions after each import | keeps the position search current, so a game you just played turns up under **Library** and **History** on the analysis board |
+| Make new games searchable by position after each import | keeps the position search current, so a game you just played turns up under **Library** and **History** on the analysis board |
 
 **Check lichess now** runs a check immediately, whether or not the watcher is on.
 

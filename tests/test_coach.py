@@ -262,5 +262,72 @@ class Backup(Case):
             self.api.backups.path("../library.db")
 
 
+class Positions(Case):
+    def setUp(self):
+        super().setUp()
+        self.lib.add_games(pgn("A", "B"), collection="Games")
+        self.lib.add_games(pgn("C", "D", "1. d4 d5 "), collection="A study", kind="studies")
+
+    def look(self):
+        self.settle()
+        found = self.call("GET", "positions")
+        return found["games"], found["missing"]
+
+    def test_one_button_reads_everything(self):
+        self.assertEqual(self.look(), (2, 2))
+        self.call("POST", "positions", {})
+        self.assertEqual(self.look(), (2, 0))
+
+    def test_a_game_on_two_shelves_is_one_game(self):
+        self.lib.link_game(self.lib.connect().execute("SELECT id FROM games WHERE white='A'").fetchone()[0], "A study")
+        self.assertEqual(self.look(), (2, 2))
+        self.call("POST", "positions", {})
+        self.assertEqual(self.look(), (2, 0))
+
+    def test_games_and_studies_look_after_themselves_separately(self):
+        self.call("PUT", "positions", {"games": False, "studies": False})
+        self.call("POST", "positions/new", {})
+        self.assertEqual(self.look(), (2, 2))
+        self.call("PUT", "positions", {"studies": True})
+        self.settle()
+        left = [c["name"] for c in self.call("GET", "positions")["collections"] if c["missing"]]
+        self.assertEqual(left, ["Games"])
+        self.call("PUT", "positions", {"games": True})
+        self.assertEqual(self.look(), (2, 0))
+
+    def test_an_edited_game_is_read_again(self):
+        self.call("POST", "positions", {})
+        self.settle()
+        ident = self.lib.connect().execute("SELECT id FROM games WHERE white='A'").fetchone()[0]
+        self.lib.replace_game(ident, pgn("A", "B", "1. c4 e5 "))
+        self.assertEqual(self.look(), (2, 1))
+        self.call("POST", "positions/new", {})
+        self.assertEqual(self.look(), (2, 0))
+
+    def test_a_reference_base_is_left_out_for_good(self):
+        db = self.lib.connect()
+        with db:
+            db.execute("INSERT INTO reference_bases VALUES (?,?,?,0,1)", (self.lib.collection("Games")["id"], "x.pgn", 1))
+        self.call("POST", "positions", {})
+        self.assertEqual(self.look(), (1, 0))
+        self.assertEqual(self.lib.indexed_total(), 1)
+
+    def test_a_huge_collection_waits_to_be_asked(self):
+        with mock.patch("backend.positions.AUTO_LIMIT", 0):
+            self.call("POST", "positions/new", {})
+            self.assertEqual(self.look(), (2, 2))
+        self.call("POST", "positions", {"collection": self.lib.collection("Games")["id"]})
+        self.assertEqual(self.look(), (2, 1))
+
+    def test_a_game_that_cannot_be_read_is_said_once_and_tried_again_on_request(self):
+        self.lib.add_games(pgn("E", "F", "1. e4 e5 2. Ke4 "), collection="Broken")
+        self.call("POST", "positions", {})
+        self.settle()
+        found = self.call("GET", "positions")
+        self.assertEqual((found["missing"], found["unreadable"]), (0, 1))
+        self.call("POST", "positions/new", {})
+        self.assertFalse(self.api.study.state["running"])
+
+
 if __name__ == "__main__":
     unittest.main()

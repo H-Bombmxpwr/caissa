@@ -28,7 +28,7 @@
       button('＋ Import games',()=>go('imports'),'primary'),
       [button('New study',()=>ctx.newStudy())],
       [['Find duplicates',duplicatesDialog],['Name openings',async()=>{const r=await api('openings/classify',{});App.toast(r.checked?r.named+' of '+r.checked+' unnamed games identified':'Every game already names its opening',5000);if(r.named)await reload();}],
-       ['Index positions',()=>indexDialog()],null,
+       ['Position search',()=>go('positions')],null,
        ['Delete matching games',()=>ctx.deleteMatching(async()=>{await refreshStats();await reload();}),'danger']])));
     let stats={games:0};
     async function refreshStats(){const [fresh,reps]=await Promise.all([api('stats'),api('repertoires')]);stats=fresh;
@@ -184,13 +184,12 @@
     }
     function explainNothing(){
       const s=state.filters,byIndex=s.position||s.material;
-      blank.replaceChildren(empty(byIndex?'No indexed game reaches this':stats.games?'Nothing here matches':'Make room for your chess',
-        byIndex?'Position and material searches read the position index, so only indexed collections are covered. Index a collection to include its games.'
+      blank.replaceChildren(empty(byIndex?'No searchable game reaches this':stats.games?'Nothing here matches':'Make room for your chess',
+        byIndex?'Only games that have been made searchable by position are covered here.'
           :stats.games?(kind.value?'This lists '+kindLabel(kind.value).toLowerCase()+' only — switch the content list to look elsewhere.':'Widen or clear the filters.')
           :'Import a PGN or bring in your online games to start your library.',
-        [byIndex?button('Index a collection',()=>indexDialog(),'primary'):button('Import games',()=>go('imports'),'primary')]));
+        [byIndex?button('Open Position search',()=>go('positions'),'primary'):button('Import games',()=>go('imports'),'primary')]));
     }
-    function indexDialog(){modal('Build the position index',(body,close)=>body.append(h('p.muted',{text:'Indexing records every position and material balance in a collection, so both can be searched.'}),ctx.indexControls(),button('Close',close)));}
 
     /* ---------- moving through it ---------- */
     let previewTimer;
@@ -293,7 +292,7 @@
 
     /* ---------- assembly ---------- */
     const list=h('section.card.games-card',[h('div.filters',[q,cols,speed,result,sort,button('Filters',()=>ctx.filterDialog(async()=>go('database'))),columnMenu,kind]),chips,searchNote,bar,scroller,blank]);
-    content.append(h('div.library-grid',[list,h('div.library-aside',[h('section.card',[h('div.preview',[holder,details])])])]));
+    content.append(PositionSearch.strip(ctx,'Your opening tree and position searches leave those out.',{later:true}),h('div.library-grid',[list,h('div.library-aside',[h('section.card',[h('div.preview',[holder,details])])])]));
     drawHead();ctx.applyPrefs();
     const fit=()=>{scroller.style.height=Math.max(260,innerHeight-scroller.getBoundingClientRect().top-scrollY-18)+'px';schedule();};
     const watcher=new ResizeObserver(fit);watcher.observe(list);window.addEventListener('resize',fit);

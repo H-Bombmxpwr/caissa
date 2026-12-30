@@ -21,6 +21,7 @@ from .engine import AnnotationJob, Engine, EngineError, LiveAnalysis
 from .store import Library
 from .study import Study
 from .studysync import StudySync
+from .positions import PositionSearch
 from . import importers
 from . import literature
 from . import openingtree
@@ -118,6 +119,7 @@ class Api:
         self.study_sync = StudySync(self.library, self.study, self._lichess_token, self.import_lock)
         self.study_sync.apply()
         self.gaps = Gaps(self.library, self.me)
+        self.positions = PositionSearch(self.library, self.study, self.sync, self.study_sync)
         self.backups = Backups(self.library, self.puzzles, self.import_lock)
 
     # ---------- dispatch ----------
@@ -542,6 +544,19 @@ class Api:
                                             body.get('rated', True))
         raise ApiError('unsupported puzzles request', 405)
 
+    def _route_positions(self, method, rest, query, body):
+        """What can be found by position, reading the rest, and doing that by itself."""
+        body = body or {}
+        if method == 'GET' and not rest:
+            return 200, self.positions.status()
+        if method == 'PUT' and not rest:
+            return 200, self.positions.set_automatic(body)
+        if method == 'POST' and rest == ['new']:
+            return 200, self.positions.catch_up()
+        if method == 'POST' and not rest:
+            return 200, self.positions.read(body.get('collection'))
+        raise ApiError('unsupported request', 405)
+
     def _account_status(self):
         """The linked account and how current it is, answered from here without asking lichess."""
         name = self.library.setting('lichess_username') or None
@@ -551,6 +566,7 @@ class Api:
                      None if linked else next(iter(accounts), None))
         return {'linked': linked, 'user': (name if linked else None) or (saved or {}).get('user'), 'saved': saved,
                 'syncing': sync['syncing'], 'waiting': sync['waiting'], 'progress': sync['progress'],
+                'indexing': self.study.state['running'],
                 'automatic': sync['options']['automatic'], 'minutes': sync['options']['minutes'],
                 'studies': {k: studies.get(k) for k in ('running', 'waiting', 'done', 'total', 'error', 'automatic',
                                                         'last_synced')} | {'held': len(studies['studies'])}}
@@ -1286,7 +1302,7 @@ class Api:
             if method == "GET":
                 return 200, self.study_sync.status()
             if method == "PUT":
-                return 200, self.study_sync.set_automatic(body.get("automatic"))
+                return 200, self.study_sync.set_options(body)
             if method == "POST":
                 return 200, self._lichess_call(self.study_sync.start)
 

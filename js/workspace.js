@@ -65,7 +65,7 @@
   // the pages of the group you are in, so everything related is one click away.
   const modules = [
     ['home','Today','Home'],['progress','Progress','Home'],['help','Help','Home'],
-    ['database','Database','Games'],['masters','Master games','Games'],['studies','Study folders','Games'],['imports','Import & sync','Games'],
+    ['database','Database','Games'],['positions','Position search','Games'],['masters','Master games','Games'],['studies','Study folders','Games'],['imports','Import & sync','Games'],
     ['analysis','Analysis board','Analysis'],['openingbook','Opening explorer','Analysis'],['repertoire','Repertoire','Analysis'],
     ['scouting','Player lab','Analysis'],['books','Books','Analysis'],
     ['tactics','Puzzles','Train'],['endgames','Endgames','Train'],['training','Blindfold','Train'],['computer','Play computer','Train'],
@@ -91,6 +91,8 @@
     if(data.batch_id&&state.view==='imports')await importHistory();
     if (!response.ok) throw new Error(data.error || 'Request failed');
     if(task)JobProgress.end(task,data);
+    // What arrived or changed is read for position search, unless that is switched off.
+    if(task==='import'||verb==='PUT'&&/^games\/\d+$/.test(path))fetch('/api/positions/new',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(()=>window.dispatchEvent(new Event('caissa-positions-changed'))).catch(()=>{});
     return data;
     }catch(err){if(task)JobProgress.end(task,null,err);throw err;}
   }
@@ -676,7 +678,7 @@
       await ({computer:()=>{state.analysisCleanup=ComputerPlay.mount(content,{h,button,field,select,api,heading,resizeBoard,promote:choose=>modal('Promote pawn',(body,close)=>body.append(h('div.toolbar',['q','r','b','n'].map(p=>button(p.toUpperCase(),()=>{close();choose(p);}))))),analyze:pgn=>{stashBoard();state.boards.splice(++state.boardIndex,0,makeBoard());adoptBoard(state.boardIndex);state.parsed=PGN.parse(pgn);state.node=state.parsed.root;state.selected=null;state.dirty=true;stashBoard();return go('analysis');}});},scouting:()=>ScoutingView(content,{h,button,field,select,api,heading,openGame,go,card,empty,analyzeFen,
         // Hand the freshly built prep collection to the explorer instead of making
         // the reader find it in a drop-down again.
-        openExplorer}),database:database,analysis:analysis,repertoire:repertoires,masters:masters,imports:imports,studies:studies,tactics:tactics,settings:settings,books:()=>BooksView.mount(content,shared()),home:()=>Home.mount(content,shared()),progress:()=>Home.progress(content,shared()),help:()=>Guide.help(content),endgames:()=>EndgamesView.mount(content,shared()),openingbook:()=>LibraryTools.openingView(content)}[view]||(()=>Home.mount(content,shared())))();
+        openExplorer}),database:database,analysis:analysis,repertoire:repertoires,masters:masters,imports:imports,studies:studies,tactics:tactics,settings:settings,books:()=>BooksView.mount(content,shared()),home:()=>Home.mount(content,shared()),progress:()=>Home.progress(content,shared()),help:()=>Guide.help(content),positions:()=>PositionSearch.page(content,shared()),endgames:()=>EndgamesView.mount(content,shared()),openingbook:()=>LibraryTools.openingView(content)}[view]||(()=>Home.mount(content,shared())))();
     }catch(err){if(ticket===state.route)content.inert=false;if(ticket===state.route)content.replaceChildren(h('div.view-error',[h('h2',{text:'Could not open this view'}),h('p.error-message',{text:err.message}),button('Try again',()=>go(view))]));}
   }
   // What a page in a file of its own needs from here.
@@ -687,7 +689,7 @@
     promote:choosePromotion,lichessStudies,setPreview:b=>{preview=b;}});
   const database=()=>GamesView.mount(content,{h,api,button,select,field,act,state,modal,actions,heading,openGame,go,savePrefs,empty,kindLabel,KINDS,
     openingLabel,collectionCell,collectionNames,collectionsDialog,deleteMatching,refreshMeta,filterDialog,applyPrefs,download,
-    indexControls:LibraryTools.indexControls,setPreview:b=>{preview=b;},
+    setPreview:b=>{preview=b;},
     newStudy:()=>{if(state.dirty&&!confirm('Discard unsaved analysis?'))return;newGame();return go('analysis');}});
   async function analysis() {
     if(!state.parsed)newGame();
@@ -765,7 +767,7 @@
       // The panel is built before the board is, and asks to clear its arrows as the
       // layout is applied; there is nothing to clear until the board exists.
       shapes=>{if(board)board.setShapes(layout.hidden.includes('openingbook')?[]:shapes,{book:true});});
-    panel('openingbook','Opening book',h('div',[openingBook.root,LibraryTools.indexControls()]));
+    panel('openingbook','Opening book',h('div',[openingBook.root,PositionSearch.strip(shared(),'My games covers only the ones that can.')]));
     const tablebaseCard=built.tablebase.node;
     const dockMain=h('div.dock.dock-main'),dockSide=h('div.dock.dock-side'),dockWide=h('div.dock.dock-wide');
     const splitter=h('div.dock-splitter',{title:'Drag to divide the two columns'});
@@ -1065,23 +1067,15 @@
           :'Summaries are Wikipedia\u2019s words, matched from this game\u2019s tags. Follow a link before relying on it.'}));
       }catch(err){if(id===contextRequest)contextBody.replaceChildren(LibraryTools.localFacts(parsed),h('p.error-message',{text:err.message}));}
     }
-    // Offer the indexing this game's own collection needs, rather than sending the
-    // reader off to find the button on another page.
-    function indexButton(){
-      const collection=state.selected&&(state.selected.collection_id||state.selected.collection);
-      if(!collection)return h('p.muted',{text:'Open a saved game, then index its collection from Study folders.'});
-      return button('Index this collection now',()=>api('study/index',{collection}),'primary');
-    }
 
     async function renderContext(){if(layout.hidden.includes('context'))return;const id=++contextRequest,position=state.node.fenAfter;contextTabs.querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.textContent===state.context));if(state.context==='Facts')return renderFacts(id);contextBody.replaceChildren(h('p.muted',{text:'Finding connections…'}));try{const data=await api('study/position?'+new URLSearchParams({fen:position}));if(id!==contextRequest||state.view!=='analysis')return;contextBody.replaceChildren();
       if(state.context==='Library')contextBody.append(LibraryTools.positionLibrary(position,data,play));
       if(!data.indexed_games&&(state.context==='History'||state.context==='Library')){
-        contextBody.append(h('div.eyebrow',{text:'Nothing indexed yet'}),
-          h('p',{text:'Library and History read a position index, and none has been built. Indexing walks a collection\u2019s games and records every position in them.'}),
-          indexButton());
+        contextBody.append(h('div.eyebrow',{text:'Not searchable yet'}),
+          PositionSearch.strip(shared(),'Library and History need that.'));
         return;
       }
-      if(state.context==='History'){const earliest=data.games.find(g=>g.date&&!g.date.startsWith('0000'));contextBody.append(h('div.eyebrow',{text:'First seen in your indexed library'}),h('h3',{text:earliest?earliest.white+' — '+earliest.black:'No dated games indexed'}),h('p.muted',{text:earliest?earliest.event+' · '+earliest.date:'Import historical games and index their collection to discover provenance.'}));if(earliest)contextBody.append(button('Open earliest game',()=>openGame(earliest.id)));const max=Math.max(1,...data.decades.map(d=>d.games));for(const d of data.decades)contextBody.append(h('div.timeline-bar',[h('span',{text:d.decade+'s'}),h('i',{style:{width:(d.games/max*110)+'px'}}),h('span',{text:d.games})]));contextBody.append(h('p.muted',{text:'Dates and counts come from your indexed PGNs; this is not a claim of the first game ever played.'}));}
+      if(state.context==='History'){const earliest=data.games.find(g=>g.date&&!g.date.startsWith('0000'));contextBody.append(h('div.eyebrow',{text:'First seen in your library'}),h('h3',{text:earliest?earliest.white+' — '+earliest.black:'No dated games found'}),h('p.muted',{text:earliest?earliest.event+' · '+earliest.date:'Import historical games and index their collection to discover provenance.'}));if(earliest)contextBody.append(button('Open earliest game',()=>openGame(earliest.id)));const max=Math.max(1,...data.decades.map(d=>d.games));for(const d of data.decades)contextBody.append(h('div.timeline-bar',[h('span',{text:d.decade+'s'}),h('i',{style:{width:(d.games/max*110)+'px'}}),h('span',{text:d.games})]));contextBody.append(h('p.muted',{text:'Dates and counts come from your indexed PGNs; this is not a claim of the first game ever played.'}));}
       if(state.context==='History'&&data.games.length){contextBody.append(h('h3',{text:'Games reaching this position'}),h('p.muted',{text:'Up to 100 games, oldest first. Open any game to compare its continuation.'}),...data.games.map(g=>h('div.history-game',[h('span',{text:g.date||'Undated'}),button(g.white+' — '+g.black,()=>openGame(g.id)),h('small',{text:[g.event,g.result,g.opening].filter(Boolean).join(' · ')})])));}
       if(state.context==='Study'){contextBody.append(h('div.eyebrow',{text:'Your position notebook'}),button('＋ Pin a link or note',()=>pinDialog(position,renderContext)));for(const pin of data.pins)contextBody.append(h('div.context-item',[pin.url?link(pin.title,pin.url):h('b',{text:pin.title}),h('p.muted',{text:pin.note}),button('Remove',async()=>{await api('study/pins/'+pin.id,null,'DELETE');renderContext();})]));const opening=parsed.headers.Opening;contextBody.append(h('div.divider'),h('h3',{text:'Free study material'}));if(opening)contextBody.append(link('Wikipedia: '+opening,'https://en.wikipedia.org/wiki/'+encodeURIComponent(opening.split(':')[0].replace(/ /g,'_'))));const path=PGN.pathTo(state.node).map((n,i)=>((i%2===0?Math.floor(i/2)+1+'.':Math.floor(i/2)+1+'...')+n.san));contextBody.append(button('Find opening references',async()=>{const refs=await api('literature?'+new URLSearchParams({moves:JSON.stringify(PGN.pathTo(state.node).map(n=>n.san)),opening:opening||'',eco:parsed.headers.ECO||''}));const box=h('div');for(const ref of refs.links)box.append(h('div.context-item',[link(ref.title,ref.url)]));if(refs.message)box.append(h('p.muted',{text:refs.message}));contextBody.append(box);}));contextBody.append(h('p.muted',{text:'Online references need a connection. Your saved notes and PGNs are available offline.'}));}
     }catch(err){contextBody.replaceChildren(h('p.error-message',{text:err.message}));}}
@@ -1171,7 +1165,7 @@
         if(!fresh.value||Object.values(defaults).includes(fresh.value))fresh.value=defaults[kind.value];
         freshField.hidden=choices.value!=='__new';
         note.textContent=kind.value==='games'?'Listed in the game database.'
-          :kind.value==='studies'?'Kept out of the game database. Find it by choosing Study positions there, or through the position index in analysis.'
+          :kind.value==='studies'?'Kept out of the game database. Find it by choosing Study positions there, or by position on the analysis board.'
           :'Kept out of the game database. Opening trees are searchable under Opening trees and feed the opening book.';
       }
       kind.addEventListener('change',sync);
@@ -1506,10 +1500,10 @@
     grid.className='study-overview';grid.append(LibraryTools.studyTree(state,{browse:c=>{state.filters={collection:String(c.id),kind:c.kind||'games'};state.offset=0;go('database');},assign:assignDialog,create:folderDialog,remove:deleteFolderDialog,repertoire:()=>go('repertoire')}));
     const collections=h('div.card-pad');for(const c of state.collections)collections.append(h('div.context-item',[h('b',{text:c.name+' · '+c.games+' games'}),
       actionRow(button('Browse',()=>{state.filters={collection:String(c.id),kind:c.kind||'games'};state.offset=0;return go('database');},'quiet'),[],
-        [['Index positions',async()=>{await api('study/index',{collection:c.id});}],
+        [['Make searchable by position',()=>PositionSearch.read(shared(),c.id)],
          ['Rename',()=>collectionRenameDialog(c)],
          h('a.btn',{href:'/api/collections/'+c.id+'/pgn',download:c.name+'.pgn',text:'Export PGN'}),null,
-         ['Delete',()=>collectionDeleteDialog(c),'danger']])]));content.append(h('div',{style:{marginTop:'24px'}},[h('details.card',[h('summary.card-pad',{text:'All collections · export, delete and position indexing'}),collections])]));}
+         ['Delete',()=>collectionDeleteDialog(c),'danger']])]));content.append(h('div',{style:{marginTop:'24px'}},[h('details.card',[h('summary.card-pad',{text:'All collections · export, rename and delete'}),collections])]));}
 
   function folderDialog(parent){modal('Create a study folder',(body,close)=>{const category=select(LibraryTools.categories,'Games to study');body.append(field('Study category',category));const name=h('input',{placeholder:'e.g. Autumn tournament preparation'}),parents=select([['','Top level'],...state.folders.map(f=>[String(f.id),f.path])],parent?String(parent):'');body.append(field('Folder name',name),field('Inside',parents),h('div.dialog-actions',[button('Cancel',close),button('Create folder',async()=>{await api('study/folders',{name:name.value,category:category.value,parent_id:parents.value?Number(parents.value):null});close();go('studies');},'primary')]));});}
   function deleteFolderDialog(folder){
@@ -1542,7 +1536,7 @@
   function collectionDeleteDialog(c){
     modal('Delete '+c.name+'?',(body,close)=>{
       const files=h('input',{type:'checkbox'});
-      body.append(h('p',{text:c.games?'This removes '+c.games.toLocaleString()+' games from your library index, the collection itself, and any position index built from it.':'This collection holds no games.'}),
+      body.append(h('p',{text:c.games?'This removes '+c.games.toLocaleString()+' games from your library index, the collection itself, and its place in position search.':'This collection holds no games.'}),
         field('Also delete this collection\u2019s PGN files on disk',files),
         h('p.muted',{text:'Left unticked, the original PGN text stays in your library folder and only the index entries go. Study folders that referenced this collection are rewritten either way.'}),
         h('div.dialog-actions',[button('Cancel',close),button('Delete collection',async()=>{
@@ -1556,14 +1550,14 @@
   function syncCard(){
     const list=h('div.sync-list'),site=select([['lichess','lichess'],['chesscom','chess.com']],'lichess'),name=h('input',{placeholder:'Username',autocomplete:'off',spellcheck:'false'});
     const history=select([['all','Every game'],['year','The last year'],['month','The last month'],['new','Only new games from now on']],'all');
-    const automatic=h('input',{type:'checkbox',onchange:save}),index=h('input',{type:'checkbox',onchange:save}),minutes=select([['15','every 15 minutes'],['30','every half hour'],['60','every hour'],['360','every six hours'],['1440','once a day']],'30',save);
+    const automatic=h('input',{type:'checkbox',onchange:save}),minutes=select([['15','every 15 minutes'],['30','every half hour'],['60','every hour'],['360','every six hours'],['1440','once a day']],'30',save);
     let timer,wasBusy=false,lastFinished=null;
     CaissaAccount.fill(name,()=>site.value==='lichess');
-    async function save(){try{draw(await api('sync/options',{automatic:automatic.checked,index:index.checked,minutes:Number(minutes.value)},'PUT'));}catch(err){App.toast(err.message);}}
+    async function save(){try{draw(await api('sync/options',{automatic:automatic.checked,minutes:Number(minutes.value)},'PUT'));}catch(err){App.toast(err.message);}}
     const when=t=>{if(!t)return 'not synced yet';const m=Math.round((Date.now()/1000-t)/60);return m<2?'synced just now':m<90?'synced '+m+' minutes ago':m<2880?'synced '+Math.round(m/60)+' hours ago':'synced '+Math.round(m/1440)+' days ago';};
     function draw(data){
       if(!root.isConnected&&wasBusy)return;
-      automatic.checked=data.options.automatic;index.checked=data.options.index;minutes.value=String(data.options.minutes);minutes.disabled=!automatic.checked;
+      automatic.checked=data.options.automatic;minutes.value=String(data.options.minutes);minutes.disabled=!automatic.checked;
       list.replaceChildren(...data.accounts.map(a=>{const busy=data.syncing===a.id,waits=data.waiting===a.id;return h('div.sync-account',[h('div',[h('b',{text:a.user}),h('span.muted',{text:' · '+(a.service==='chesscom'?'chess.com':'lichess')+' → '+a.collection}),
         ...(busy||waits?[JobProgress.bar(busy?data.progress||{}:{},'Importing '+a.user)]:[]),
         h('p'+(a.last_error&&!busy&&!waits?'.error-message':'.muted'),{text:busy||waits?JobProgress.describe(waits?{waiting:true}:data.progress||{}):a.last_error?'Last sync failed: '+a.last_error:when(a.last_synced)+(a.last_synced?' · '+plural(a.last_added,'new game'):'')})]),
@@ -1582,7 +1576,7 @@
       await Mentor.tokenFirst(shared(),wanted.service,async()=>{await start(()=>api('sync',wanted));name.value='';App.toast('Fetching games in the background. You can carry on working.');});},'primary');
     const root=h('section.card.sync-card',[h('div.card-head',[h('h2',{text:'My accounts'})]),h('div.card-pad',[h('p.muted',{text:'Save an account once and its new games keep arriving. Only games played since the last sync are downloaded.'}),list,
       h('div.sync-add',[field('Site',site),field('Account name',name),field('Bring in',history),add]),
-      h('div.toolbar.sync-options',[h('label.toolbar',[automatic,'Sync automatically']),minutes,h('label.toolbar',[index,'Make new games searchable by position'])])])]);
+      h('div.toolbar.sync-options',[h('label.toolbar',[automatic,'Sync automatically']),minutes]),PositionSearch.mention(shared(),'games','New games')])]);
     minutes.setAttribute('aria-label','How often to sync');
     api('sync').then(draw).catch(err=>{list.textContent=err.message;});
     return root;
@@ -1796,15 +1790,15 @@
         const index=h('input',{type:'checkbox',checked:true});
         body.append(h('p.muted',{text:lastTotal.toLocaleString()+' games will be shelved into a collection of their own, named for the search that found them. The games are not copied — the collection points at the same PGN the base does.'}),
           field('Collection name',name),
-          h('label.toolbar',[index,'Index its positions, so the opening explorer and Player Lab can read it']),
-          h('p.muted',{text:'Indexing walks every game and records each position. That is what the explorer needs, and it is why the base itself is left unindexed: ten million games would be hundreds of millions of positions.'}),
+          h('label.toolbar',[index,'Make it searchable by position, so the opening explorer and Player Lab can read it']),
+          h('p.muted',{text:'The base itself stays out of position search: ten million games would be hundreds of millions of positions.'}),
           h('div.dialog-actions',[button('Cancel',close),button('Save collection',async()=>{
             const out=await api('collections/link',{name:name.value.trim(),filters:lastFilters});
             close();
             if(!out.matched){App.toast('Nothing matched, so no collection was made.',5000);return;}
             await refreshMeta();
             if(index.checked){JobProgress.watch('index');await api('study/index',{collection:out.id});
-              App.toast(out.matched.toLocaleString()+' games saved as '+out.collection+' · indexing now',6000);}
+              App.toast(out.matched.toLocaleString()+' games saved as '+out.collection+' · making them searchable now',6000);}
             else App.toast(out.matched.toLocaleString()+' games saved as '+out.collection,5000);
             state.filters={collection:String(out.id)};state.offset=0;await go('database');
           },'primary')]));
@@ -1846,7 +1840,7 @@
           status,link('Browse TWIC issues','https://theweekinchess.com/twic')]),
         h('section.card.study-card',[h('div.eyebrow',{text:'A base of your own'}),h('h3',{text:'Attach a big PGN'}),
           h('p.muted',{text:'Any large PGN you have the right to use can be attached in place: put it in the reference folder in your library and it is read where it lies.'}),
-          button('Manage position indexes',()=>go('studies'),'quiet')])])]);
+          button('Position search',()=>go('positions'),'quiet')])])]);
   }
   const tactics=()=>PuzzlesView.mount(content,{...shared(),extras:tacticsExtras});
   function choosePromotion(choose){modal('Promote pawn',(body,close)=>body.append(h('div.toolbar',[['q','Queen'],['r','Rook'],['b','Bishop'],['n','Knight']].map(([p,name])=>button(name,()=>{close();choose(p);})))));}
@@ -1871,7 +1865,7 @@
       h('div.toolbar',[field('How often',every),field('Most games per check',most)]),
       field('Collection',collection),
       h('label.toolbar',[rated,'Rated games only']),
-      h('label.toolbar',[indexAfter,'Index positions after each import, so new games are searchable by position']),
+      h('label.toolbar',[indexAfter,'Make new games searchable by position after each import']),
     ]);
     const checkNow=button('Check lichess now',async()=>{
       report.textContent='Asking lichess…';
@@ -2056,7 +2050,7 @@
     sections.forEach(n=>n.remove());content.append(tabs,pane);show(...groups[0]);applyPrefs();}
   document.addEventListener('DOMContentLoaded',async()=>{
     await App.persistenceReady;
-    LibraryTools.init({askWho:text=>Home.askWho(shared(),text,()=>go('openingbook')),h,api,button,field,select,heading,openGame,resizeBoard,actions,actionRow,menu,
+    LibraryTools.init({positionStrip:why=>PositionSearch.strip(shared(),why),askWho:text=>Home.askWho(shared(),text,()=>go('openingbook')),h,api,button,field,select,heading,openGame,resizeBoard,actions,actionRow,menu,
       // From a node in the tree to the games that made it, without retyping a FEN.
       sparFrom,browsePosition:fen=>{state.filters={position:fen,kind:''};state.offset=0;return go('database');},
       // The explorer keeps its own orientation, separate from the analysis board's.
@@ -2087,6 +2081,8 @@
       if(state.dirty||state.boards.some(b=>b.dirty)){e.preventDefault();e.returnValue='';}});
     watchImport();enableDropImport();
     JobProgress.watch('index');JobProgress.watch('studies');
+    // Once the app has settled: games from before this existed, or from an import cut short.
+    setTimeout(()=>{fetch('/api/positions/new',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(()=>{JobProgress.watch('index');window.dispatchEvent(new Event('caissa-positions-changed'));}).catch(()=>{});},4000);
     window.addEventListener('caissa-task-complete',()=>refreshMeta().then(()=>window.dispatchEvent(new Event('caissa-library-changed'))).catch(()=>{}));
     // Account syncs start on the server's own clock. The account in the top corner notices
     // them, puts their progress on show, and so gets the list refreshed once they finish.

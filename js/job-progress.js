@@ -4,7 +4,7 @@
   const jobs=new Map();
   let host;
   const routes={import:'import/status',index:'study/index',studies:'lichess/studies/sync'};
-  const NAMES={import:'Importing',index:'Indexing',studies:'Importing studies'};
+  const NAMES={import:'Importing',index:'Making games searchable',studies:'Importing studies'};
   // What an import is doing, in words. The corner card and the page that started it say the same.
   function describe(s){
     if(s.waiting)return 'Waiting for another import to finish. This one starts by itself.';
@@ -33,7 +33,7 @@
     if(!host){host=App.h('aside.job-progress',{'aria-label':'Background tasks'});document.body.append(host);}
     if(!j.card){
       j.title=App.h('strong');j.note=App.h('small',{role:'status'});
-      j.bar=App.h('progress',{max:100,value:0,'aria-label':j.kind==='index'?'Indexing progress':j.kind==='studies'?'Study import progress':'Import progress'});
+      j.bar=App.h('progress',{max:100,value:0,'aria-label':j.kind==='index'?'Position search progress':j.kind==='studies'?'Study import progress':'Import progress'});
       j.close=App.h('button',{type:'button',text:'×','aria-label':'Dismiss task notification',onclick:()=>{j.card.remove();j.card=null;}});
       j.card=App.h('section.job-progress-card',{'data-job':j.kind},[App.h('div.job-progress-heading',[j.title,j.close]),j.bar,j.note]);host.append(j.card);
     }
@@ -42,7 +42,7 @@
     const done=Math.max(0,Number(s.done)||0),total=Math.max(0,Number(s.total)||0);
     const percent=total?Math.min(100,Math.floor(done/total*100)):0;
     const name=NAMES[j.kind];
-    j.title.textContent=(finished?(s.error?name+' failed':j.kind==='index'?'Indexing complete':j.kind==='studies'?'Studies imported':'Import complete'):name)+(j.kind==='studies'?'':' · '+(s.collection||s.label||'Your library'));
+    j.title.textContent=(finished?(s.error?j.kind==='index'?'Could not make games searchable':name+' failed':j.kind==='index'?'Games are searchable':j.kind==='studies'?'Studies imported':'Import complete'):name)+(j.kind==='studies'?'':' · '+(s.collection||s.label||'Your library'));
     j.close.hidden=!finished;
     const part=finished?1:fraction(s);
     j.bar.hidden=!!s.error;setBar(j.bar,part);
@@ -50,11 +50,11 @@
     if(s.error)j.note.textContent=s.error;
     else if(j.kind==='studies')j.note.textContent=finished?(s.result&&s.result.studies?s.result.studies+(s.result.studies===1?' study':' studies')+' · '+(s.result.added||0)+' chapters added':'Everything was already up to date.'):
       s.waiting?describe(s):total?(s.label||'Working')+' · '+done+' of '+total:s.label||'Asking lichess for your studies…';
-    else if(finished)j.note.textContent=j.kind==='index'?(done?done.toLocaleString()+' games processed'+(s.errors?' · '+s.errors+' could not be indexed':''):'All games are already indexed.'):
+    else if(finished)j.note.textContent=j.kind==='index'?(done?done.toLocaleString()+' games processed'+(s.errors?' · '+s.errors+' could not be read':''):'Every game was already searchable.'):
       (s.added||0).toLocaleString()+' added · '+(s.duplicates||0).toLocaleString()+' duplicates'+(s.skipped?' · '+s.skipped+' skipped':'');
     else if(j.kind==='import')j.note.textContent=describe(s);
     else if(total)j.note.textContent=done.toLocaleString()+' of '+total.toLocaleString()+' games · '+percent+'%'+(done>=total?' · Saving results…':'');
-    else j.note.textContent='Counting games to index…';
+    else j.note.textContent='Counting games to read…';
     if(finished&&!s.error)j.dismiss=setTimeout(()=>{if(j.card){j.card.remove();j.card=null;}},8000);
   }
   function schedule(j){clearTimeout(j.timer);j.timer=setTimeout(()=>poll(j),700);}

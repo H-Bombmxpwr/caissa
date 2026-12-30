@@ -93,7 +93,7 @@ Each filter in force is shown as a chip above the list; click one to drop it.
 - **Material**, such as `KRPP v KRP` or `R+2P vs R`, whichever side has which. It finds games
   where that balance stood on the board, not ones that passed through it in the middle of an
   exchange, and it covers balances of 18 men or fewer. It needs the same position index;
-  games indexed before this search existed are read once more by **Index positions**.
+  games indexed before this search existed are read once more by **Position search**.
 - The ChessBase tag block: team, player title, FIDE ID, event type, source publication,
   variation name, and the tournament's own date.
 
@@ -147,31 +147,23 @@ Every import is a batch. **Import & sync → Recent imports** lists them with th
 added, and **Undo import** removes exactly those games — not duplicates that were
 already in your library, and not games another import added to the same collection.
 
-## Indexing positions
+## Position search
 
-Indexing uses the same bottom-right progress card as imports. You can close the
-collection chooser or switch tabs while it runs. Progress is no longer shown
-as running text inside Study folders.
+**Games → Position search** shows how many of your games can be found by position. Caissa has to read
+each game once before it can do that; other programs call it indexing. **Make all my games searchable**
+reads everything that is left, and you can carry on working while it runs.
 
-The initial status counts games needing an index. Once that total is available,
-the card shows processed games and a percentage. Already indexed games are not
-included in the remaining work. Completion reports any games that could not be
-indexed; if no work remains, it says all games are already indexed. An import
-and indexing job can each have a card at the same time.
+**Do it by itself** has one switch for games and one for studies, both on to begin with. Whatever you
+import, sync or edit is then read a moment later, along with anything left over from before. A
+collection with more than 20,000 games to read waits until you start it, because that takes a while.
 
-Searching by position needs an index, and building one walks every game in a collection
-and records each position in it. Start it from **Study folders**, from the database's
-**Index positions** button, or from the prompt the analysis board shows when a
-position-based tab has nothing to read.
+Where games are missing, the database and the opening explorer say so and offer the same button.
+**One collection at a time**, at the foot of the page, covers a single collection. An attached
+[reference base](reference-base.md) is never included.
 
-Indexing is per collection, and you only need to redo it when that collection changes.
-Positions are stored under a transposition key, so a position reached by a different
-move order is still the same position.
+## What it does
 
-
-## What position indexing does
-
-Importing makes game headers and PGN searchable. **Index positions** does a separate
+Importing makes game headers and PGN searchable. Position search needs a separate
 job: it reads each game's PGN, starts at its FEN (or the normal starting position),
 and legally replays its main line. It records the starting position, every position
 after a move, its game and ply, and the next SAN move in SQLite. The position key
@@ -186,14 +178,11 @@ variation trees are a separate feature.
 Indexing includes games owned by or linked into the chosen collection. Already indexed
 games are skipped; saving an edited game invalidates its position rows, so the next
 run picks it up again. Writes are committed in batches of 25 games. Completed
-batches remain available if the app closes; start indexing again to finish.
+batches remain available if the app closes; the rest is read the next time it opens.
 
 The first run can take time because every move is parsed and checked for legality.
 Long games take longer than short ones. Progress counts games processed in this run,
 including errors, rather than moves or seconds remaining. An invalid main line is
 reported as an error and is not partially indexed. Original PGNs remain unchanged.
 
-In **Study folders**, collections show **Indexed**, **Partially indexed**, or
-**Not indexed**, with an indexed/total count and a distinct border. Importing new
-games or editing existing ones can turn a complete collection into a partial one.
-Use the collection's Index positions action to catch up.
+In **Study folders**, collections show **Searchable**, **Partly searchable** or **Not searchable yet**.

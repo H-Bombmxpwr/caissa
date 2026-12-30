@@ -63,6 +63,7 @@ system — state changes call a render function.
 | `puzzles.js`, `rush.js` | rated puzzles, and the rush and own-games modes |
 | `endgames.js` | endgame practice, judged by the tablebase |
 | `home.js` | Today, goals, streak and the progress charts |
+| `positions.js` | Position search: its page, and the strip other pages show when games are missing |
 | `account.js` | the linked account and its sync status in the top bar |
 | `coach.js` | repertoire gaps, the weekly summary and the backup card |
 | `mentor.js` | the master-games and lichess-studies cards |

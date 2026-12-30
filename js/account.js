@@ -60,7 +60,7 @@
     refresh=async()=>{
       if(asking)return;asking=true;clearTimeout(timer);
       try{if(!document.hidden||!data){data=await api('me/account');draw();
-        if(data.syncing)JobProgress.watch('import');if(data.studies.running)JobProgress.watch('studies');}}
+        if(data.syncing)JobProgress.watch('import');if(data.studies.running)JobProgress.watch('studies');if(data.indexing)JobProgress.watch('index');}}
       catch(err){/* The next look will do. */}
       finally{asking=false;timer=setTimeout(refresh,data&&(data.syncing||data.waiting||data.studies.running)?1500:20000);}
     };

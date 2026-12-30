@@ -115,7 +115,7 @@ This is what the base is for. Search for something worth studying — *Carlsen, 
 2015 onwards* — and choose **Save as a collection**. The matching games are shelved into
 a collection of their own. They are not copied: the collection points at the same PGN.
 
-Tick **Index its positions** and the new collection is indexed as soon as it is saved.
+Tick **Make it searchable by position** and the new collection is indexed as soon as it is saved.
 That is the step that matters, because indexing is what the opening explorer, the
 position context panel and the Player Lab read.
 

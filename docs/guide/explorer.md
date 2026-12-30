@@ -28,11 +28,11 @@ There is no depth limit. The position index already holds every position of ever
 so twenty moves deep costs the same as one, and transpositions collapse for free because
 positions are stored under a transposition key.
 
-> **It reads the position index**
+> **It reads position search**
 >
-> A collection has nothing to say here until it has been indexed. Index it from the panel
-> at the bottom of the explorer, from **Study folders**, or from the database's **Index
-> positions** button. Re-index a collection after adding games to it.
+> Only games that can be found by position count here. New ones are read by themselves; if any are
+> missing, a line above the tree says how many and offers to read them. See
+> [Position search](database.md#position-search).
 >
 > An attached [reference base](reference-base.md) is deliberately left unindexed — ten
 > million games would be hundreds of millions of positions. Cut the part you want to

@@ -31,11 +31,18 @@ class Case(unittest.TestCase):
         self.lib = self.api.library
 
     def tearDown(self):
+        self.settle()
         self.api.sync.stop()
         self.api.autoimport.stop()
         self.api.live.stop()
         self.lib.close()
         self.tmp.cleanup()
+
+    def settle(self):
+        for _ in range(500):                                # indexing that an import started by itself
+            if not self.api.study.state["running"]:
+                return
+            time.sleep(.01)
 
     def call(self, method, path, body=None, **query):
         return self.api.handle(method, "/api/" + path, query, body)[1]
@@ -208,6 +215,15 @@ class Sync(Case):
         self.assertIsNone(asked[0])
         self.assertLess(abs(asked[1] / 1000 - (time.time() - 7200)), 60)
         self.assertEqual(self.lib.search(collection="me (lichess)")["total"], 2)
+
+    def test_a_sync_with_nothing_new_still_indexes_what_is_there(self):
+        self.lib.add_games(pgn("me", "you"), "me (lichess)")
+        self.add()
+        with mock.patch("backend.sync.lichess.import_all_user_games", return_value={"added": 0}), \
+                mock.patch("backend.sync.lichess.count_user_games", return_value=1):
+            self.api.sync.run()
+        self.settle()
+        self.assertEqual(self.lib.connect().execute("SELECT COUNT(*) FROM indexed_games").fetchone()[0], 1)
 
     def test_failure_is_reported_and_leaves_the_cursor(self):
         self.add(service="chesscom", history="month")

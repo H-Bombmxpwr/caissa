@@ -65,20 +65,13 @@
       h('span.muted.book-arrow-note',{text:'Dashed and numbered by how often the move is played here — not an engine opinion.'})]);
     return {node,shapes(fen,moves){return toggle.checked?bookShapes(fen,moves,Number(count.value)):[];}};
   }
-  function indexControls(){
-    const {h,api,button,select,field}=get();
-    const choice=select([['','Choose collection']],'');const status=h('p.muted',{role:'status'});
-    const root=h('div.card-pad',[field('Collection to index',choice),button('Index positions',async()=>{if(!choice.value)throw new Error('Choose a collection');await api('study/index',{collection:Number(choice.value)});}),status]);
-    api('collections').then(d=>choice.append(...d.collections.map(c=>h('option',{value:c.id,text:c.name+' ('+c.games+')'})))).catch(e=>status.textContent=e.message);
-    return root;
-  }
   function openingPanel(getFen,onMove,onArrows){
     const {h,api,button,field,select}=get();
     let shown={fen:null,sans:[]},latest={fen:null,moves:[]};
     const arrows=arrowControls('book-arrows',()=>draw());
     function draw(){if(onArrows)onArrows(latest.fen===getFen()?arrows.shapes(latest.fen,latest.moves):[]);}
-    const source=select([['bundled','Included book — Lichess Elite (offline)'],['local','My indexed games (offline)'],['masters','Lichess Masters — deep reference'],['lichess','Lichess rated games — broad reference']],'bundled');
-    const choice=select([['','All indexed collections']],'');const output=h('div');let request=0,timer;
+    const source=select([['bundled','Included book — Lichess Elite (offline)'],['local','My games (offline)'],['masters','Lichess Masters — deep reference'],['lichess','Lichess rated games — broad reference']],'bundled');
+    const choice=select([['','All my collections']],'');const output=h('div');let request=0,timer;
     const since=h('input',{type:'text',placeholder:'e.g. 2000 (Masters) or 2020-01 (Lichess)'}),until=h('input',{type:'text',placeholder:'Latest available'});
     const ratings=select([['','All ratings'],['2200,2500','2200+'],['2000,2200,2500','2000+'],['1600,1800,2000,2200,2500','1600+']],'');
     const speeds=select([['','All time controls'],['rapid,classical','Rapid & classical'],['blitz','Blitz'],['classical','Classical']],'');
@@ -101,7 +94,7 @@
       if(data.book)output.append(h('p',{text:data.book.title+' · Included offline · '+data.book.games.toLocaleString()+' source games · '+data.book.positions.toLocaleString()+' positions · through '+data.book.max_plies/2+' moves · continuations seen in at least '+data.book.min_games+' games'}));
       else if(data.source)output.append(h('p',{text:(data.source==='masters'?'Lichess Masters':'Lichess rated games')+' · '+(data.total||0).toLocaleString()+' games'+(data.stale?' · Offline fallback: older cached results':data.cached?' · Saved reference':' · Online reference')}));
       if(data.opening)output.append(h('strong',{text:data.opening.eco+' · '+data.opening.name}));
-      if(!total)output.append(h('p',{text:source.value==='local'?'No continuations indexed here. Select a deep reference above, or index a collection below.':source.value==='bundled'?'This position is outside the included book. Select Lichess Masters or rated games for an online lookup, or explore your own indexed games.':'No games continue from this position with these filters. Broaden the filters or step back.'}));
+      if(!total)output.append(h('p',{text:source.value==='local'?'None of your searchable games go on from here. Choose a reference above instead.':source.value==='bundled'?'This position is outside the included book. Select Lichess Masters or rated games for an online lookup, or explore your own indexed games.':'No games continue from this position with these filters. Broaden the filters or step back.'}));
       for(const m of data.moves)output.append(h('div.book-move',[button(m.san,()=>onMove(m.san)),h('span',{text:`${m.games} games · ${(100*m.games/total).toFixed(1)}% · ${m.white} / ${m.draws} / ${m.black}`}),h('small',{text:m.average_elo?'Average rating '+m.average_elo:''})]));
       for(const g of data.games)output.append(button(g.white+' — '+g.black+' · '+g.date,()=>ui.openGame(g.id)));
       for(const g of data.reference_games||[])output.append(h('a.btn',{href:'https://lichess.org/'+(data.source==='masters'?'study/master/':'')+encodeURIComponent(g.id),target:'_blank',rel:'noopener',text:(g.white?.name||'White')+' — '+(g.black?.name||'Black')+' · '+(g.year||'')+' · Open reference game'}));
@@ -122,7 +115,7 @@
     const who=data=>mine?'you':data.player;
     const arrows=arrowControls('tree-arrows',()=>draw());
     function draw(){if(onArrows)onArrows(latest.fen===getFen()?arrows.shapes(latest.fen,latest.moves):[]);}
-    const collection=select([['','Every indexed collection']],'');
+    const collection=select([['','Every collection']],'');
     const player=h('input',{placeholder:'Player name, as it appears in the games','data-suggest':'player',autocomplete:'off'});
     player.suggestScope=()=>collection.value;      // names from the collection being read
     const colour=select([['','Both colours'],['w','As White'],['b','As Black']],'');
@@ -164,8 +157,8 @@
       const t=data.totals;
       if(!t.games){
         summary.replaceChildren(h('p.muted',{text:data.player
-          ?(mine?'None of your indexed games':'No indexed games by '+data.player)+' reached this position with these filters.'
-          :'No indexed games reached this position. Name a player above, or index a collection below.'}));
+          ?(mine?'None of your games':'No games by '+data.player)+' reached this position with these filters.'
+          :'No games reached this position. Name a player above, or look in the reference databases.'}));
         return;
       }
       summary.replaceChildren(
@@ -185,7 +178,7 @@
       shown={fen:data.fen,sans:data.moves.map(m=>m.san)};latest={fen:data.fen,moves:data.moves};draw();
       movesBody.replaceChildren();
       if(!data.moves.length){
-        movesBody.append(h('p.muted',{text:'Nothing was played from here in the indexed games.'}));
+        movesBody.append(h('p.muted',{text:'Nothing was played from here in these games.'}));
         return;
       }
       const best=Math.max(...data.moves.map(m=>m.games));
@@ -320,11 +313,10 @@
     // Three readings of the same board: your own results, anybody's, and the reference.
     const views={'My openings':own,'Collection tree':report,'Reference databases':panel};
     const {names}=await ui.api('me/identity').catch(()=>({names:[]}));
-    const waiting=names.length?await ui.api('me/index').catch(()=>({games:0,collections:[]})):{games:0,collections:[]};
-    const ownPane=h('div',names.length?[...(waiting.games?[h('div.explorer-index',[h('p',{text:waiting.games.toLocaleString()+' of your games are not in the tree yet.'}),
-        button('Add them',async()=>{await ui.api('me/index',{});JobProgress.watch('index');App.toast('Adding your games in the background. Reopen this page when it finishes.');})])]:[]),own.root]
+    const ownPane=h('div',names.length?[own.root]
       :[ui.askWho('This becomes the tree of your own games: what you play, how it scores, and which lines cost you points.')]);
     const panes={'My openings':ownPane,'Collection tree':report.root,'Reference databases':panel.root};
+    const strip=ui.positionStrip('Your opening tree covers only the ones that can.');
     const tabs=h('div.context-tabs');
     const pane=h('div');
     let showing=prefill&&!prefill.me||!names.length&&!prefill?.me?'Collection tree':'My openings';
@@ -396,7 +388,7 @@
       button('Back a move',()=>replay(played.slice(0,-1)),'quiet'),button('Start again',()=>replay([]),'quiet'),
       button('Flip board',flip,'quiet'),h('span.action-gap'),
       button('Analyze this position',()=>ui.analyzeFen(game.fen())),button('Play from here',()=>ui.sparFrom(game.fen())),button('Open these games',()=>ui.browsePosition(game.fen()))]),
-      h('p.muted.key-hint',{text:'← back · → play the highlighted move · ↑ ↓ choose one · Home to the start'})]),h('section.card',[tabs,pane,h('details.explorer-more.card-pad',[h('summary',{text:'Add another collection to the tree'}),indexControls()])])]));
+      h('p.muted.key-hint',{text:'← back · → play the highlighted move · ↑ ↓ choose one · Home to the start'})]),h('section.card',[tabs,strip,pane])]));
     ui.resizeBoard(holder,'openingBoardSize');choose(showing);
     // Arriving about one opening means starting there, not at move one.
     if(prefill?.moves)replay(prefill.moves);else render();
@@ -416,9 +408,9 @@
   }
   function positionLibrary(fen,data,play){
     const {h,api,field,select,button,openGame}=get();
-    const root=h('section',[h('h3',{text:data.moves.length+' candidate moves from this position'}),h('p.muted',{text:data.indexed_games.toLocaleString()+' games indexed across your library. Counts below show games that continued with each move.'})]);
+    const root=h('section',[h('h3',{text:data.moves.length+' candidate moves from this position'}),h('p.muted',{text:data.indexed_games.toLocaleString()+' games in your library can be searched by position. Counts below show games that continued with each move.'})]);
     for(const m of data.moves)root.append(h('div.book-move',[button(m.san,()=>play(m.san)),h('span',{text:m.games+' games · White '+m.white+' / draw '+m.draws+' / Black '+m.black})]));
-    if(!data.moves.length)root.append(h('p',{text:'No recorded continuations. This may be a final position, or its collection may need indexing.'}));
+    if(!data.moves.length)root.append(h('p',{text:'No recorded continuations. This may be a final position, or its games may not be searchable yet: see Position search.'}));
     const player=h('input',{placeholder:'Player, tournament or annotator'}),result=select([['','Any result'],['1-0','White won'],['0-1','Black won'],['1/2-1/2','Draw']],'');
     const annotated=select([['','Any annotation status'],['1','Annotated only']],'');
     const collection=select([['','All collections']],'');const examples=h('div');let request=0;
@@ -439,7 +431,7 @@
   function studyTree(state,actions){
     const {h,button,field,select,api}=get(),tree=h('div.study-tree'),cards=new Map();
     const listFor=id=>state.assignments.filter(a=>a.folder_id===id).map(a=>state.collections.find(c=>c.id===a.collection_id)).filter(Boolean);
-    function collection(c){const count=c.indexed_games||0,ready=c.games>0&&count===c.games;return h('div.collection-leaf'+(ready?'.indexed':'.needs-index'),[h('span.index-badge',{text:ready?'✓ Indexed':count?'Partially indexed':'Not indexed',title:count+' of '+c.games+' games indexed'}),button(c.name,()=>actions.browse(c)),h('small',{text:count+' / '+c.games+' indexed'})]);}
+    function collection(c){const count=c.indexed_games||0,ready=c.games>0&&count===c.games;return h('div.collection-leaf'+(ready?'.indexed':'.needs-index'),[h('span.index-badge',{text:ready?'✓ Searchable':count?'Partly searchable':'Not searchable yet',title:count+' of '+c.games+' games can be found by position'}),button(c.name,()=>actions.browse(c)),h('small',{text:c.games+(c.games===1?' game':' games')})]);}
     for(const folder of state.folders){
       const children=state.folders.filter(f=>f.parent_id===folder.id),collections=listFor(folder.id),parent=state.folders.find(f=>f.id===folder.parent_id);
       const node=h('details.study-node',{open:true,'data-folder-id':folder.id},[h('summary',[h('b',{text:folder.name}),h('span.kind-badge',{text:folder.category}),h('small',{text:children.length+' subfolders · '+collections.length+' collections'})]),h('div.folder-tools',[h('p.breadcrumb',{text:'Study folders / '+(parent?folder.path:'Top level / '+folder.name)}),field('Study category',select(categories,folder.category||categories[0],async e=>{await api('study/folders/'+folder.id,{category:e.target.value},'PUT');folder.category=e.target.value;node.querySelector('.kind-badge').textContent=e.target.value;})),ui.actionRow(button('Add collection',()=>actions.assign(folder),'quiet'),
@@ -452,6 +444,6 @@
     const unfiled=state.collections.filter(c=>!state.assignments.some(a=>a.collection_id===c.id));
     tree.append(h('section.unfiled-collections',[h('h3',{text:'Unfiled collections · '+unfiled.length}),h('p.muted',{text:'These collections are at library level, outside study folders. Use Add collection on a folder to file one.'}),...unfiled.map(collection)]),h('section',[h('h3',{text:'Repertoires · separate practice library'}),button('Open repertoire lines and drills',actions.repertoire)]));return tree;
   }
-  window.LibraryTools={init(value){ui=value;},categories,pdfReader,separateBook,openingPanel,openingReport,openingView,indexControls,localFacts,networkStatus,positionLibrary,studyTree};
+  window.LibraryTools={init(value){ui=value;},categories,pdfReader,separateBook,openingPanel,openingReport,openingView,localFacts,networkStatus,positionLibrary,studyTree};
   for(const name of ['online','offline'])window.addEventListener(name,()=>document.querySelectorAll('.network-status').forEach(el=>el.textContent=name==='online'?'Online connection reported by this device.':'Offline: local library, PDFs and Stockfish still work.'));
 })();

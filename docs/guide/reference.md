@@ -25,10 +25,9 @@ Study folders have categories: **Games to study**, **Chess studies**, **Opening 
 on the folder card; it is saved in the library and its `study.json` manifest. Assign collections
 to folders to find their games with the database's category filter.
 
-Position indexing is available from **Database → Index positions**, **Study folders →
-Collections & position indexing**, **Opening book**, and the analysis board's **Opening book**
-panel. Analysis **Position context → Library / History** also offers indexing when needed.
-The index covers the full recorded game. Check progress, then refresh the book or context view.
+**Games → Position search** makes games findable by position, and keeps new ones that way. The
+database, the opening explorer and the analysis board's **Library** and **History** offer the same when
+games are missing. The full recorded game is covered. See [Position search](database.md#position-search).
 
 ## Imported annotations and game facts
 
@@ -142,7 +141,7 @@ the surviving parent. Choose **Save changes** to persist the edit.
 subfolders and collection entries, each showing its kind and count. Use the disclosure
 arrows or **Expand all / Collapse all**. **Unfiled collections** are outside study
 folders, at library level. Repertoires are a separate practice library. The collapsed
-**All collections** section provides export, deletion and position-indexing tools.
+**All collections** section provides export, renaming and deletion.
 
 In analysis, **Position context → Library** shows the number of candidate moves and
 their game results, then example games reaching the current position. Filter examples
@@ -182,7 +181,7 @@ search the whole position index, not just the initially displayed examples.
   name. **Clear all fields** empties the lot. The same picker drives **Master games**. **Delete matching games** previews the
   count and examples, then deletes exactly those unchanged entries after confirmation.
   Deleted entries leave their original PGN text on disk; collection exports omit them.
-- Imports and position indexing share progress cards in the bottom-right corner.
+- Imports and position search share progress cards in the bottom-right corner.
   Known totals show games processed, a percentage, and a filling bar. Downloads
   with unknown totals show a cumulative count and fetching status until a total
   is available; they do not animate a pretend percentage. Finished jobs briefly
@@ -215,8 +214,8 @@ search the whole position index, not just the initially displayed examples.
   added by that batch. Existing duplicates survive. History persists across restarts;
   partially completed archive imports can also be undone. Imports made before this
   feature have no batch history: use collection/date filters for those.
-- Index a collection from **Database → Index positions**, **Study folders**, or **Opening book** before searching its positions. Indexing
-  now includes the entire game; re-index older collections to include their endgames.
+- Games are read for **Position search** by themselves unless you switch that off. The whole
+  game is read, endgame included.
 - **Study folders → Delete** removes a folder and everything nested inside it. The
   collections filed there are only released, never deleted: their games and PGN files
   stay in the library. On disk Caissa takes back the `study.json` manifest it wrote and
@@ -252,7 +251,7 @@ search the whole position index, not just the initially displayed examples.
 - A game's opening name comes from the library index when the PGN file has no `[Opening]`
   tag of its own, so the analysis board and the database agree and the Study tab's teacher
   links work. Saving the game writes the tag into the PGN.
-- **Library** and **History** read the position index. Until a collection is indexed they
+- **Library** and **History** read the position index. Until its games are [searchable](database.md#position-search) they
   say so and offer to index the open game's collection there and then, rather than looking
   broken. **Game tags** lists the tags a game already has.
 - PGN comment commands are read rather than shown as noise. `{[%evp from,to,cp,cp,...]}`

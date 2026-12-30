@@ -180,11 +180,9 @@ class AccountSync:
             progress["running"] = False
             self.current = None
             self.import_lock.release()
-        if result and result["added"] and self.options()["index"]:
-            try:
-                self.study.index(account["collection"])
-            except (ValueError, KeyError):
-                pass                                        # one index at a time; the next sync catches up
+        held = self.library.collection(account["collection"]) if result and self.options()["index"] else None
+        if held:
+            self.study.index_later([held["id"]], held["name"])
         return result["added"] if result else 0
 
     # ---------- the timer ----------

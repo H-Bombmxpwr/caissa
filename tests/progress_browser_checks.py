@@ -23,7 +23,7 @@ def check_progress(page):
         indexing.update(done=75)
         wait_until(page,"()=>document.querySelector('[data-job=index] progress')?.value===75")
         indexing.update(done=100,running=False)
-        page.get_by_text('Indexing complete · My games',exact=True).wait_for()
+        page.get_by_text('Games are searchable · My games',exact=True).wait_for()
         assert page.locator('[data-job=index] progress').evaluate('(el)=>el.value')==100
         page.evaluate("JobProgress.end('import',{added:90,duplicates:10,skipped:0})")
         page.get_by_text('90 added · 10 duplicates',exact=True).wait_for()

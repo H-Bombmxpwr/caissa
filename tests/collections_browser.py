@@ -37,7 +37,7 @@ with tempfile.TemporaryDirectory(prefix='caissa-collections-') as data:
               await Caissa.api('games',{pgn,collection:'Typo colection'});
               await Caissa.go('studies');
             }""",KID)
-            page.get_by_text('All collections · export, delete and position indexing',exact=True).click()
+            page.get_by_text('All collections · export, rename and delete',exact=True).click()
             row=page.locator('.context-item').filter(has_text='Typo colection')
             row.get_by_role('button',name='More actions',exact=False).first.click()
             page.get_by_role('menuitem',name='Rename',exact=True).click()
@@ -46,7 +46,7 @@ with tempfile.TemporaryDirectory(prefix='caissa-collections-') as data:
             name.fill('Annotated tournament games')
             page.get_by_role('button',name='Save name',exact=True).click()
             page.get_by_text('Collection renamed',exact=True).wait_for()
-            page.get_by_text('All collections · export, delete and position indexing',exact=True).click()
+            page.get_by_text('All collections · export, rename and delete',exact=True).click()
             expect(page.get_by_text('Annotated tournament games · 1 games',exact=True)).to_be_visible()
             assert page.get_by_text('Typo colection · 1 games',exact=True).count()==0
             # The PGN folder moved with the name, so the game still reads back.

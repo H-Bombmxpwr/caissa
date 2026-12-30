@@ -28,7 +28,7 @@
         d.gaps.length>4&&button(all?'Show fewer':'Show all '+d.gaps.length,()=>{all=!all;draw(d);},'quiet'),
         d.ignored&&button('Bring back '+d.ignored+' you set aside',async()=>draw(await api('me/gaps',{restore:true})),'quiet'),
         !d.names.length&&h('p.muted',[ 'These come from the opening book only. ',h('button.linkish',{type:'button',text:'Tell Caissa which player you are',onclick:()=>window.Home.identityDialog(ctx,()=>go('repertoire'))}),' to include the replies you have met.']),
-        d.unindexed&&h('p.muted',[plural(d.unindexed,'game')+' of yours not counted yet. ',h('button.linkish',{type:'button',text:'Add them',onclick:async()=>{try{await api('me/index',{});JobProgress.watch('index');App.toast('Adding your games in the background. Reopen this page when it finishes.');}catch(err){App.toast(err.message);}}})]),
+        d.unindexed&&h('p.muted',[plural(d.unindexed,'game')+' of yours can’t be found by position yet, so they are not counted. ',h('button.linkish',{type:'button',text:'Make them searchable',onclick:()=>PositionSearch.read(ctx).catch(err=>App.toast(err.message))})]),
       ].filter(Boolean));
     }
     api('me/gaps').then(draw).catch(err=>{root.hidden=false;list.replaceChildren(h('p.error-message',{text:err.message}));});

@@ -55,8 +55,7 @@ with tempfile.TemporaryDirectory(prefix='caissa-explorer-') as data:
               const mine=cols.collections.find(c=>c.name==='Mine');
               await Caissa.api('study/index',{collection:mine.id});}''', PGN)
             wait_until(page, 
-                '''async()=>{const s=await Caissa.api('study/index');
-                   return !s.running&&s.total>0&&s.done===s.total;}''')
+                '''async()=>{const s=await Caissa.api('positions');return !s.state.running&&s.missing===0;}''')
 
             # The explorer opens on the collection tree, not on a reference database.
             page.evaluate('Caissa.go("openingbook")')
@@ -163,8 +162,7 @@ with tempfile.TemporaryDirectory(prefix='caissa-explorer-') as data:
               await Caissa.api('study/index',{collection:cols.collections.find(c=>c.name==='Elsewhere').id});}''',
                           game('Zoya', 'Quinn', '1-0', '1. c4 e5'))
             wait_until(page, 
-                '''async()=>{const s=await Caissa.api('study/index');
-                   return !s.running&&s.total>0&&s.done===s.total;}''')
+                '''async()=>{const s=await Caissa.api('positions');return !s.state.running&&s.missing===0;}''')
             page.evaluate('Caissa.go("database")')
             page.evaluate('Caissa.go("openingbook")')
             page.wait_for_selector('input[aria-label="Player"]')

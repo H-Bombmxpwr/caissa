@@ -62,7 +62,8 @@ with tempfile.TemporaryDirectory(prefix='caissa-imports-') as data:
             browser = launch(pw)
             page = browser.new_page(viewport={'width': 1300, 'height': 1000})
             errors = []
-            page.on('pageerror', lambda e: errors.append(str(e)))
+            # WebKit reports a harmless notice of its own when a page is resized.
+            page.on('pageerror', lambda e: 'ResizeObserver loop' in str(e) or errors.append(str(e)))
             page.goto('http://127.0.0.1:%d' % httpd.server_port)
             page.wait_for_selector('.home-grid')
             chip = page.locator('.account-chip')
@@ -146,6 +147,39 @@ with tempfile.TemporaryDirectory(prefix='caissa-imports-') as data:
             assert page.locator('dialog').count() == 0
             gate.set()
             page.get_by_text('Added 0 games', exact=False).wait_for()
+            # ---- one page, one figure, one button; and every strip that points at it goes quiet
+            page.evaluate("Caissa.go('positions')")
+            card = page.locator('.position-card')
+            expect(card).to_contain_text('3 of 8 games can be found by position')     # studies look after themselves
+            expect(page.get_by_label('Studies', exact=True)).to_be_checked()
+            expect(page.get_by_label('Games', exact=True)).not_to_be_checked()
+            if shots:
+                page.wait_for_timeout(300)
+                page.screenshot(path=shots + '-positions.png')
+            page.evaluate("Caissa.go('database')")
+            strip = page.locator('.position-strip')
+            expect(strip).to_contain_text('5 games can’t be found by position yet')
+            if shots:
+                page.screenshot(path=shots + '-strip.png')
+            strip.get_by_role('button', name='What is this?', exact=True).click()
+            card.get_by_role('button', name='Make all my games searchable', exact=True).click()
+            expect(card).to_contain_text('8 of 8 games')
+            expect(card).to_contain_text('Everything is ready.')
+            page.evaluate("Caissa.go('openingbook')")
+            page.wait_for_selector('.opening-grid')
+            page.wait_for_timeout(400)
+            expect(strip).to_be_hidden()
+
+            # ---- switched on, a pasted game is ready without another click
+            page.evaluate("Caissa.go('positions')")
+            page.get_by_label('Games', exact=True).check()
+            page.wait_for_function("async()=>(await Caissa.api('positions')).automatic.games")
+            page.evaluate("Caissa.api('games',{pgn:'[White \"P\"]\\n[Black \"Q\"]\\n\\n1. b3 e5 *',collection:'Pasted'})")
+            expect(card).to_contain_text('9 of 9 games')
+            expect(page.locator('.position-row')).to_have_count(6)
+            for width in (820, 420):
+                page.set_viewport_size({'width': width, 'height': 900})
+                assert page.evaluate('document.documentElement.scrollWidth-innerWidth') <= 0, width
             assert not errors, errors
             browser.close()
             print('imports browser: ok')
