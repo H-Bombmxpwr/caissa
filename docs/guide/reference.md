@@ -251,9 +251,9 @@ search the whole position index, not just the initially displayed examples.
 - A game's opening name comes from the library index when the PGN file has no `[Opening]`
   tag of its own, so the analysis board and the database agree and the Study tab's teacher
   links work. Saving the game writes the tag into the PGN.
-- **Library** and **History** read the position index. Until its games are [searchable](database.md#position-search) they
-  say so and offer to index the open game's collection there and then, rather than looking
-  broken. **Game tags** lists the tags a game already has.
+- **Library** and **History** cover the games that are
+  [searchable by position](database.md#position-search). Until there are any, they say so and offer
+  to read them there and then, rather than looking broken. **Game tags** lists the tags a game already has.
 - PGN comment commands are read rather than shown as noise. `{[%evp from,to,cp,cp,...]}`
   — lichess's engine evaluation for every ply of the main line — appears as a score beside
   each move instead of a wall of numbers in your notes, and a per-move `[%eval]` is used
