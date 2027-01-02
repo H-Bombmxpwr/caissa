@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import sys
 import tarfile
 import tempfile
@@ -16,8 +17,9 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_facelift import Case as Base                         # noqa: E402
-from backend import basefetch, plan, stockfish               # noqa: E402
+from backend import basefetch, importers, known, plan, sounds, stockfish      # noqa: E402
 
+ROOT = Path(__file__).resolve().parents[1]
 MOVES = ("e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3 d6 O-O O-O Re1 a6 Bb3 Ba7 h3 h6 Nbd2 Re8").split()
 
 
@@ -338,6 +340,142 @@ class GuidedDatabase(Case):
     def test_setup_lists_every_piece(self):
         data = self.call("GET", "setup")[1]
         self.assertEqual(set(data), {"engine", "base", "puzzles", "positions", "account", "names", "plan"})
+
+
+class Schedule(Case):
+    """Friday 2026-12-04 throughout, so that a week has days behind it and days to come."""
+
+    def setUp(self):
+        super().setUp()
+        self.set_day("2026-12-04")
+
+    def set_day(self, day):
+        when = datetime.date.fromisoformat(day)
+        for module in ("plan", "me"):
+            patch = mock.patch("backend.%s.today" % module, lambda: when)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def put(self, *slots):
+        return self.call("PUT", "plan/schedule", {"slots": [dict(zip(("day", "focus", "minutes"), s)) for s in slots]})[1]
+
+    def states(self, week=None):
+        week = week or self.call("GET", "plan/schedule")[1]
+        return {d["day"][8:]: [s["state"] for s in d["sessions"]] for d in week["days"] if d["sessions"]}
+
+    def test_days_before_it_was_made_are_not_missed(self):
+        self.assertEqual(self.states(self.put((1, "openings", 60), (4, "endgames", 45), (5, "review", 60))), {"04": ["today"], "05": ["coming"]})
+        self.set_day("2026-12-06")
+        self.assertEqual(self.states(), {"04": ["missed"], "05": ["missed"]})
+
+    def test_a_missed_one_can_be_moved_skipped_or_ticked_off(self):
+        self.put((4, "endgames", 45), (5, "lesson", 60))
+        self.set_day("2026-12-06")
+        keys = [s["key"] for d in self.call("GET", "plan/schedule")[1]["days"] for s in d["sessions"]]
+        self.assertEqual(self.states(self.call("POST", "plan/schedule", {"key": keys[0], "do": "move", "to": "2026-12-06"})[1]), {"05": ["missed"], "06": ["today"]})
+        self.assertEqual(self.states(self.call("POST", "plan/schedule", {"key": keys[1], "do": "done"})[1]), {"05": ["done"], "06": ["today"]})
+        for bad in ({"key": keys[0], "do": "move", "to": "2026-12-01"}, {"key": "2026-12-04/none", "do": "skip"}, {"key": keys[0], "do": "fly"}):
+            with self.assertRaises(ValueError):
+                self.api.plan.change(bad)
+
+    def test_a_session_done_ticks_its_slot(self):
+        week = self.put((4, "endgames", 30))
+        key = next(s["key"] for d in week["days"] for s in d["sessions"])
+        held = self.call("POST", "plan/session", {"key": key})[1]["session"]
+        self.assertEqual({b["kind"] for b in held["blocks"]}, {"endgames"})
+        self.api.me.did("endgames")
+        self.call("DELETE", "plan/session")
+        self.assertEqual(self.states(), {"04": ["done"]})
+
+    def test_a_slow_game_ticks_itself_off(self):
+        self.put((4, "game", 90))
+        self.library.add_games(pgn({"Event": "R", "Site": "https://lichess.org/abcdefgh", "White": "Me", "Black": "P", "Date": "2026.12.04", "TimeControl": "1800+0"}))
+        self.api.me.set_names(["Me"])
+        self.assertEqual(self.states(), {"04": ["done"]})
+
+    def test_free_days_do_not_break_a_streak(self):
+        for day in ("2026-12-02", "2026-11-30"):
+            with mock.patch("backend.me.today", lambda d=day: datetime.date.fromisoformat(d)):
+                self.api.me.did("puzzles")
+        self.api.me.set_goals({"rest_days": 0})
+        self.assertEqual(self.api.me.streak()["current"], 0)
+        self.put((0, "auto", 30), (2, "auto", 30), (4, "auto", 30))
+        self.assertEqual(self.api.me.streak()["current"], 2)
+
+    def test_ladders_follow_the_ratings(self):
+        self.call("POST", "plan/rating", {"rating": 2210, "kind": "US Chess", "day": "2026-11-01"})
+        out = self.call("POST", "plan/rating", {"rating": 2150, "kind": "US Chess", "day": "2026-12-01"})[1]["titles"]
+        self.assertEqual((out[0]["rating"], out[0]["next"], [s["done"] for s in out[0]["steps"]]), (2150, "Senior Master", [True, True, False]))
+        self.assertEqual(self.call("GET", "me")[1]["path"]["current"], "master")
+        self.call("POST", "plan/rating", {"rating": 2420, "kind": "FIDE"})
+        self.assertEqual(self.call("GET", "plan")[1]["titles"][1]["next"], "International Master")      # the rating alone is not the title
+        self.assertEqual(self.call("PUT", "plan", {"norms": {"International Master": 3}})[1]["titles"][1]["next"], "Grandmaster")
+
+
+class AlreadyKnown(Case):
+    def test_the_list_matches_the_trainer(self):
+        text = Path(ROOT, "data", "endgame-practice.js").read_text(encoding="utf-8")
+        self.assertEqual(set(re.findall(r"^  \['([\w-]+)',", text, re.M)), set(known.ENDGAMES))
+
+    def test_a_level_sets_the_floor_and_choices_by_hand_outlive_it(self):
+        self.assertEqual(self.call("GET", "me/known")[1]["endgames"], [])
+        out = self.call("PUT", "me/known", {"level": 2000})[1]
+        self.assertEqual(out["endgames"], ["back-rank", "lucena", "philidor", "triangle"])
+        self.call("PUT", "me/known", {"kind": "endgames", "id": "lucena", "known": False})
+        self.call("PUT", "me/known", {"kind": "endgames", "id": "q-pawn", "known": True})
+        out = self.call("PUT", "me/known", {"level": 2200})[1]
+        self.assertNotIn("lucena", out["endgames"])
+        self.assertIn("q-pawn", out["endgames"])
+        self.assertEqual(self.call("GET", "me")[1]["measures"]["endgames_beaten"], len(out["endgames"]))
+        self.assertEqual(self.api.puzzles.standing()["rating"], 2200)
+        with self.assertRaises(ValueError):
+            self.api.known.change({"level": 1})
+
+    def test_easy_themes_stay_out_unless_asked_for(self):
+        self.api.puzzles.load(io.StringIO("PuzzleId,FEN,Moves,Rating,RatingDeviation,Popularity,NbPlays,Themes,GameUrl,OpeningTags\n" + "".join(
+            "m%d,6k1/5ppp/8/8/8/8/r4PPP/1R4K1 b - - 0 1,a2a3 b1b8,1800,80,95,900,%s,https://lichess.org/x,\n" % (i, "mate mateIn1" if i else "fork") for i in range(9))), 9)
+        for _ in range(12):
+            self.assertEqual(self.api.puzzles.next()["id"], "m0")
+        self.assertIn("mateIn1", self.api.puzzles.next("mateIn1")["themes"])
+
+    def test_the_offer_goes_by_the_board_rating_first(self):
+        self.library.add_games(pgn({"Event": "R", "Site": "https://lichess.org/abcdefgh", "White": "Me", "Black": "P", "Date": "2026.12.04", "TimeControl": "600+0", "WhiteElo": "2390"}))
+        self.api.me.set_names(["Me"])
+        self.assertEqual(self.call("GET", "me/known")[1]["suggested"], 2200)
+        self.call("POST", "plan/rating", {"rating": 2040, "kind": "US Chess"})
+        self.assertEqual(self.call("GET", "me/known")[1]["suggested"], 2000)
+
+
+class ChessCom(Case):
+    def test_an_account_is_checked_and_shown_beside_lichess(self):
+        with mock.patch.object(importers.lichess, "_request", side_effect=FileNotFoundError("x")), self.assertRaisesRegex(Exception, "no player called"):
+            self.api.handle("POST", "/api/sync", {}, {"service": "chesscom", "user": "nobody", "check": True})
+        with mock.patch.object(importers.lichess, "_request", return_value='{"url": "https://www.chess.com/member/Zoe"}'), \
+                mock.patch.object(self.api.sync, "sync"), mock.patch.object(self.api.sync, "apply"):
+            self.call("POST", "sync", {"service": "chesscom", "user": "zoe", "check": True})
+            self.call("POST", "sync", {"service": "lichess", "user": "zoe_l"})
+        self.assertEqual([(a["service"], a["user"]) for a in self.call("GET", "me/account")[1]["accounts"]], [("chesscom", "Zoe"), ("lichess", "zoe_l")])
+
+    def test_ratings_on_both_sites(self):
+        self.library.add_games("".join(pgn({"Event": "R", "Site": site, "Link": link, "White": "Me", "Black": "P%d" % i, "Date": "2026.12.0%d" % (i + 1), "TimeControl": "600", "WhiteElo": elo})
+                                       for i, (site, link, elo) in enumerate((("https://lichess.org/abcdefgh", "", "2100"), ("Chess.com", "https://www.chess.com/game/live/1", "1990"), ("Chess.com", "https://www.chess.com/game/live/2", "2004")))))
+        self.api.me.set_names(["Me"])
+        found = {(r["site"], r["speed"]): (r["rating"], r["best"], r["games"]) for r in self.call("GET", "me/progress")[1]["standing"]}
+        self.assertEqual(found, {("lichess", "rapid"): (2100, 2100, 1), ("chess.com", "rapid"): (2004, 2004, 2)})
+
+    def test_sounds_come_whole_or_not_at_all_and_stay_out_of_backups(self):
+        good = b"ID3" + b"x" * 400
+        for answer in (b"<html>" + b"x" * 400, b"ID3", good + b"x" * sounds.LIMIT):
+            with self.assertRaises(ConnectionError):
+                self.api.sounds.get_chesscom(lambda url, a=answer: a)
+        self.assertFalse(os.path.exists(self.api.sounds.dir))
+        self.api.sounds.get_chesscom(lambda url: good)
+        self.assertEqual(self.api.sounds.read("chesscom", "move.mp3"), good)
+        for name, file in (("chesscom", "manifest.json"), ("..", "move.mp3"), ("chesscom", "../../library.db")):
+            with self.assertRaises(FileNotFoundError):
+                self.api.sounds.read(name, file)
+        self.assertNotIn("chesscom", " ".join(rel for _, rel in self.api.backups._files()))
+        self.assertNotIn("chesscom", [s["name"] for s in self.api.sounds.remove_chesscom()["sets"]])
 
 
 if __name__ == "__main__":

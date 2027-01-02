@@ -1,16 +1,19 @@
-# The download page
+# The website: download page and live lessons
 
 Live at <https://caissa.hxr.life/>.
 
-This folder is the whole of what gets deployed. It is a static page that links to the
-builds on GitHub Releases, plus a standard-library server to hand it out — no engine, no
-database, no dependencies.
+This folder is the whole of what gets deployed. It is a page that links to the
+builds on GitHub Releases, the page a coach opens for a live lesson, and a standard-library
+server for both. There is no engine, no database and no dependency.
 
 ```
 deploy/
   index.html          the page
   assets/             the logo
-  serve.py            ~40 lines, standard library only
+  lesson.html         the lesson page
+  js/ css/            copies from the app; run tools/sync_lesson.py after changing them
+  serve.py            the server, standard library only
+  lessons.py          the lessons themselves, in memory
   railway.json        start command and health check
   Procfile            the same, for hosts that read one
   requirements.txt    deliberately empty
@@ -20,13 +23,19 @@ deploy/
 
 **Set the service's root directory to `deploy`.** On Railway that is
 *Service → Settings → Source → Root Directory*. The host then builds and copies this
-folder alone — a few kilobytes — instead of the whole repository.
+folder alone instead of the whole repository.
 
 Nothing else is needed: `railway.json` supplies the start command, and the server binds
 whatever `$PORT` the host provides.
 
-Any static host works just as well. GitHub Pages, Netlify or Cloudflare Pages will serve
-`index.html` and `assets/` for nothing, and then `serve.py` is not needed at all.
+### Live lessons
+
+- **Run one instance.** Lessons are held in memory, so a second replica would not know about them.
+- A deploy or restart ends any lesson under way. Nothing is stored.
+- The **Lessons** page in Caissa uses `https://caissa.hxr.life` unless another address is set there.
+- Anyone can start a lesson. There is a limit per address per hour, and on the number and size of lessons.
+
+A static host such as GitHub Pages can serve the download page, but not lessons. Those need `serve.py`.
 
 ## Running it locally
 

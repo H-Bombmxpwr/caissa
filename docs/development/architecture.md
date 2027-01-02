@@ -64,17 +64,30 @@ system — state changes call a render function.
 | `endgames.js` | endgame practice, judged by the tablebase |
 | `home.js` | Today, goals, streak and the progress charts |
 | `setup.js` | Set up: the engine, puzzles, the master database and your account |
-| `plan.js` | the training plan, and the bar that walks through a session |
+| `plan.js` | the week, the title ladders, the training plan, and the bar that walks through a session |
 | `concepts.js` | concept sets and the board that trains them |
 | `positions.js` | Position search: its page, and the strip other pages show when games are missing |
-| `account.js` | the linked account and its sync status in the top bar |
+| `known.js` | what the reader already knows and is not asked to train |
+| `lesson.js` | the live lesson board; `tools/sync_lesson.py` copies it to `deploy/` |
+| `coach-room.js` | the Lessons page: start, invite, share from the library |
+| `account.js` | your accounts and their sync status in the top bar |
 | `coach.js` | repertoire gaps, the weekly summary and the backup card |
 | `mentor.js` | the master-games and lichess-studies cards |
 | `books.js` | the bookshelf and reader |
 | `guide.js` | the tours, help for each page, the Help page and quick search |
 | `library-tools.js` | PDF reader, opening book, position library |
-| `sounds.js` | sample sets, fallbacks and the synthesized presets |
+| `sounds.js` | sets of recordings, the two synthesized sets, and the sound settings |
 | `app.js`, `drills/l1..l7.js` | the blindfold trainer |
+
+## Live lessons
+
+`deploy/lessons.py` holds the rooms, and `deploy/serve.py` serves them beside the download page. A room has two
+keys, one for the coach and one for the student. The server decides what each may do and, during a question,
+what the student is sent. It checks the shape of moves but not the rules; each browser does that. Pages wait on
+a long poll, so a change shows at once. Everything is in memory, so there must be exactly one process.
+
+The lesson page is a copy of files in `js/` and `css/`. After changing one, run `python tools/sync_lesson.py`.
+`test_lessons.py` fails when the copies are out of date.
 
 ## Design rules worth keeping
 

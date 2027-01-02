@@ -181,6 +181,36 @@ with tempfile.TemporaryDirectory(prefix='caissa-imports-') as data:
             for width in (820, 420):
                 page.set_viewport_size({'width': width, 'height': 900})
                 assert page.evaluate('document.documentElement.scrollWidth-innerWidth') <= 0, width
+            # ---- two accounts: one corner, one menu, ratings beside each other, links back to the site
+            game = ('[Event "R"]\n[Site "%s"]\n[Link "%s"]\n[White "Duo"]\n[Black "%s"]\n[Date "2026.12.0%d"]\n[TimeControl "600"]\n[WhiteElo "%d"]\n[Result "1-0"]\n\n1. e4 e5 2. Nf3 1-0\n\n')
+            server.api.library.add_games(game % ('https://lichess.org/abcdefgh', '', 'Ann', 1, 2150) + game % ('Chess.com', 'https://www.chess.com/game/live/77', 'Ben', 2, 2010), collection='Duo games')
+            server.api.me.set_names(['Duo'])
+            from unittest import mock
+            from backend import importers
+            with mock.patch.object(importers.lichess, '_request', return_value='{"url": "https://www.chess.com/member/Duo"}'), mock.patch.object(server.api.sync, 'sync'):
+                server.api.handle('POST', '/api/sync', {}, {'service': 'chesscom', 'user': 'duo', 'check': True})
+                server.api.handle('POST', '/api/sync', {}, {'service': 'lichess', 'user': 'duo_l'})
+                page.evaluate('AccountChip.refresh()')
+                page.evaluate("Caissa.go('progress')")
+                row = page.locator('.standing tbody tr', has_text='Rapid')
+                row.get_by_text('2,150').wait_for()
+                assert row.locator('strong').all_inner_texts() == ['2,150', '2,010'], row.inner_text()
+                page.locator('.account-chip').click()
+                page.locator('.account-facts[data-service=chesscom]').wait_for()
+                assert page.locator('.account-facts').count() >= 2
+                assert page.get_by_role('link', name='Open my chess.com profile').get_attribute('href') == 'https://www.chess.com/member/Duo'
+                if os.environ.get('SHOTS'):
+                    page.screenshot(path=os.environ['SHOTS'] + '-accounts.png')
+                page.keyboard.press('Escape')
+            links = (('Link', 'https://www.chess.com/game/live/78', 'Open on chess.com'), ('Site', 'https://lichess.org/abcdefgi', 'Open on lichess'),
+                     ('Site', 'https://lichess.org.evil.example/x', None), ('Link', 'javascript:alert(1)', None))
+            for i, (tag, value, where) in enumerate(links):
+                server.api.library.add_games('[Event "Link %d"]\n[%s "%s"]\n[White "L%d"]\n[Black "M"]\n[Result "*"]\n\n1. e4 *\n\n' % (i, tag, value, i), collection='Links')
+                ident = server.api.library.connect().execute('SELECT id FROM games WHERE white=?', ('L%d' % i,)).fetchone()[0]
+                page.evaluate('id=>Caissa.openGame(id)', ident)
+                page.wait_for_function('w=>Caissa.state.parsed.headers.White===w&&document.querySelector(".analysis-board")', arg='L%d' % i)
+                found = page.locator('.desk-body a', has_text='Open on ')
+                assert found.evaluate_all('a=>a.map(x=>x.textContent)') == ([where] if where else []), (value, where)
             assert not errors, errors
             browser.close()
             print('imports browser: ok')

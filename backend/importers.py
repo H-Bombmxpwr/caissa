@@ -461,6 +461,19 @@ def _month_key(value):
     return '%s-%02d' % (digits[1], int(digits[2])) if digits else None
 
 
+def chesscom_player(user):
+    """The account's name as chess.com writes it, or an error a person can act on."""
+    user = str(user or '').strip()
+    if not re.fullmatch(r'[A-Za-z0-9_-]{1,100}', user):
+        raise ValueError('Give a valid chess.com username')
+    try:
+        found = json.loads(lichess._request('https://api.chess.com/pub/player/'+urllib.parse.quote(user.lower()), 'application/json'))
+    except FileNotFoundError as err:
+        raise ValueError('chess.com has no player called '+user) from err
+    name = str(found.get('url') or '').rstrip('/').rsplit('/', 1)[-1]
+    return name if name.lower() == user.lower() else user
+
+
 def chesscom(library, user, collection, maximum=100, perf=None, since=None, until=None, progress=None):
     """Import a chess.com account, newest game first.
 

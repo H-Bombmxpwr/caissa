@@ -1,7 +1,7 @@
 /* A computer game persists when visiting other sections, independently of analysis tabs. */
 window.ComputerPlay=(function(){
   'use strict';
-  let start=Chess.DEFAULT_FEN,game=new Chess(),side='w',level=5,started=false,result='*',revision=0,request=0,counts=false;
+  let start=Chess.DEFAULT_FEN,game=new Chess(),side='w',level=9,started=false,result='*',revision=0,request=0,counts=false;
   const positions=[],same=fen=>fen.split(' ').slice(0,4).join(' ');
   // `training` is a position the plan asked to be won, so winning it counts for the day.
   function begin(fen,as,strength,training){
@@ -47,9 +47,9 @@ window.ComputerPlay=(function(){
       finally{if(id===request){busy=false;if(!closed&&retry.hidden)render();}}
     }
     const input=h('input',{'aria-label':'Your move',placeholder:'e.g. Nf3'});
-    content.append(heading('A sparring partner, always ready','Play the computer','Local Stockfish, eleven levels. Take back a move, save your game, or explore it on the analysis board.'));
+    content.append(heading('Test an idea','Play the computer','Try an opening or a plan against Stockfish. Take back a move, save your game, or explore it on the analysis board.'));
     content.append(h('div.computer-grid',[h('section.card.card-pad',[holder,h('form.toolbar',{onsubmit:e=>{e.preventDefault();play(input.value);input.value='';}},[input,h('button.btn.primary',{type:'submit',text:'Play move'})])]),h('div.section-stack',[
-      h('section.card.card-pad',[h('h2',{text:'Your opponent'}),field('Computer level',difficulty),field('Play as',colour),h('p.muted',{text:'Level 1 is the gentlest; level 11 uses full skill. Levels are practice settings, not Elo ratings. Changes apply to the next game.'}),h('div.toolbar',[button('New game',()=>restart(null,colour.value),'primary'),again]),origin,status,retry]),
+      h('section.card.card-pad',[h('h2',{text:'Your opponent'}),field('Computer level',difficulty),field('Play as',colour),h('p.muted',{text:'Level 11 is full strength. Levels are practice settings, not Elo ratings. Changes apply to the next game.'}),h('div.toolbar',[button('New game',()=>restart(null,colour.value),'primary'),again]),origin,status,retry]),
       h('section.card.card-pad',[h('h2',{text:'This game'}),moves,h('div.toolbar',[
         button('Take back',()=>{if(busy||!game.history.length)return;game.undo();positions.pop();if(game.turnColor()!==side&&game.history.length){game.undo();positions.pop();}result='*';revision++;render();think();}),
         button('Resign',()=>{if(!started||result!=='*')return;if(!confirm('Resign this game?'))return;++request;busy=false;result=side==='w'?'0-1':'1-0';revision++;render();}),

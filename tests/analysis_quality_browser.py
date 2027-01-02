@@ -117,16 +117,15 @@ with tempfile.TemporaryDirectory(prefix='caissa-quality-') as data:
             page.get_by_text('0 matching games',exact=True).wait_for()
             page.evaluate('Caissa.go("settings")')
             page.get_by_role('button',name='Sound',exact=True).click()
-            page.get_by_label('Sound set',exact=True).select_option('wood')
-            page.locator('.sound-row',has_text='Castl').get_by_role('button',name='Preview',exact=True).click()
+            page.get_by_label('Wood',exact=True).check();page.wait_for_function('Caissa.state.prefs.soundPack==="wood"');page.get_by_text('More sounds',exact=True).click()
+            page.locator('.sound-row',has_text='Castl').get_by_role('button',name='Play',exact=True).click()
             page.get_by_role('button',name='Appearance',exact=True).click()
             page.get_by_label('Animation duration',exact=True).select_option('350')
             assert page.evaluate('ChessSounds.eventFor({san:"O-O"})')=='castle'
             assert page.evaluate('ChessSounds.eventFor({san:"exd5",captured:"p"})')=='capture'
             page.reload();page.wait_for_function('window.Caissa')
             page.get_by_role('button',name='Sound',exact=True).click()
-            page.get_by_label('Sound set',exact=True).wait_for()
-            assert page.get_by_label('Sound set',exact=True).input_value()=='wood'
+            page.get_by_label('Wood',exact=True).wait_for();assert page.get_by_label('Wood',exact=True).is_checked()
             page.get_by_role('button',name='Appearance',exact=True).click()
             assert page.get_by_label('Animation duration',exact=True).input_value()=='350'
             def reopen():

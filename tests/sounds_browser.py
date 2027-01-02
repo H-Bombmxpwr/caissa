@@ -65,42 +65,52 @@ with tempfile.TemporaryDirectory(prefix='caissa-sounds-') as data:
                 named = page.evaluate('([m,mine])=>ChessSounds.eventFor(m,mine)', [move, mine])
                 assert named == expected, (move, mine, named, expected)
 
-            # No set has a sample for every event, so every event must still resolve to
-            # a real file. Lichess plays nothing for check or checkmate in its standard
-            # set, which is exactly the case that must not fall through to silence.
+            # A set plays its own nearest sound for what it lacks, as lichess itself does,
+            # and never one that belongs to another set.
             resolved = page.evaluate('''async()=>{
-              await ChessSounds.sets();
-              ChessSounds.configure({soundPack:'standard',soundVolume:0.5});
               const out={};
-              for(const event of ChessSounds.events)out[event]=ChessSounds.sampleFor('standard',event);
+              for(const set of await ChessSounds.sets()){ChessSounds.configure({soundPack:set.name,soundVolume:0.5});
+                out[set.name]=Object.fromEntries(ChessSounds.events.map(e=>[e,ChessSounds.sampleFor(set.name,e)]));}
               return out;}''')
-            for event, src in resolved.items():
-                assert src, (event, 'resolved to no sample at all')
-                assert src.endswith('/%s.mp3' % event), (event, src)
-            assert '/standard/' not in resolved['check'], resolved['check']
-            assert '/standard/' not in resolved['end'], resolved['end']
-            assert resolved['move'] == '/assets/sound/standard/move.mp3', resolved['move']
-            # And the borrowed file is genuinely there.
-            for event in ('check', 'end'):
-                got = page.evaluate('async(src)=>(await fetch(src)).ok', resolved[event])
-                assert got, (event, resolved[event])
+            for name, found in resolved.items():
+                for event, src in found.items():
+                    assert src is None and event == 'illegal' or src.startswith('/assets/sound/%s/' % name), (name, event, src)
+            assert resolved['standard']['check'].endswith('/move.mp3'), resolved['standard']['check']
+            assert resolved['standard']['end'].endswith('/notify.mp3'), resolved['standard']['end']
+            assert resolved['piano']['check'].endswith('/check.mp3'), resolved['piano']['check']
 
-            # The settings card offers the bundled sets by name, with no file pickers
-            # required to use one.
-            page.evaluate('Caissa.go("settings")')
-            # The sound card lives behind its own settings tab.
+            # The settings card: pick a set and hear it, one volume, four switches.
+            page.evaluate("()=>{window.heard=[];const real=ChessSounds.play;ChessSounds.play=(e,p,k)=>{heard.push([e,k]);return real(e,p,k);};Caissa.go('settings');}")
             page.get_by_role('button', name='Sound', exact=True).click()
-            page.wait_for_selector('select[aria-label="Sound set"]')
-            options = page.locator('select[aria-label="Sound set"] option').all_inner_texts()
-            assert any('Lichess standard' in o for o in options), options
-            assert any('Caissa wood' in o for o in options), options
-            assert any('My own audio files' in o for o in options), options
-            page.locator('select[aria-label="Sound set"]').select_option('standard')
-            page.wait_for_function('Caissa.state.prefs.soundPack==="standard"')
-            rows = page.locator('.sound-row').count()
-            assert rows == len(page.evaluate('ChessSounds.events')), rows
-            assert page.locator('.sound-row input[type=file]').count() == 0, 'bundled sets need no files'
-            assert page.get_by_text('Uses the lichess standard sound').count() >= 0
+            card = page.locator('.sound-card')
+            card.get_by_label('Piano', exact=True).check()
+            page.wait_for_function('Caissa.state.prefs.soundPack==="piano"')
+            page.wait_for_function('heard.length===4')
+            assert page.evaluate('heard') == [['move', 'piano'], ['opponent', 'piano'], ['capture', 'piano'], ['check', 'piano']]
+            assert card.locator('.sound-switches input').count() == 4
+            card.get_by_label('Checks').uncheck()
+            page.wait_for_function('Caissa.state.prefs.soundEvents.check===false')
+            assert not card.get_by_label('Robot', exact=True).is_visible(), 'novelty sets are tucked away'
+            card.get_by_text('More sounds').click()
+            assert card.locator('.sound-row').count() == len(page.evaluate('ChessSounds.events'))
+            # Every sound the app makes itself can be played without an error.
+            page.evaluate("async()=>{for(const k of ['wood','digital'])for(const e of ChessSounds.events)await ChessSounds.play(e,true,k);}")
+
+            # chess.com's set arrives only when asked for, whole, and can be taken away again.
+            from unittest import mock
+            from backend import sounds
+            with mock.patch.object(sounds, '_get', lambda url: b'ID3' + b'x' * 400):
+                card.get_by_role('button', name='Add chess.com’s sounds').click()
+                page.wait_for_function('Caissa.state.prefs.soundPack==="chesscom"')
+            assert card.get_by_label('Chess.com', exact=True).is_checked()
+            assert page.evaluate("async()=>{const r=await fetch('/api/sounds/chesscom/move.mp3');return [r.status,r.headers.get('content-type')]}") == [200, 'audio/mpeg']
+            if os.environ.get('SHOTS'):
+                page.screenshot(path=os.environ['SHOTS'] + '-sounds.png')
+            card.get_by_role('button', name='Remove chess.com’s sounds').click()
+            page.wait_for_function('Caissa.state.prefs.soundPack==="wood"')
+            with mock.patch.object(sounds, '_get', side_effect=OSError('offline')):
+                card.get_by_role('button', name='Add chess.com’s sounds').click()
+                card.get_by_text('Could not reach chess.com').wait_for()
 
             assert not errors, errors
             browser.close()

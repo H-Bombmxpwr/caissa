@@ -67,7 +67,7 @@
     ['home','Today','Home'],['plan','Training plan','Home'],['progress','Progress','Home'],['help','Help','Home'],
     ['database','All games','Games'],['studies','Studies','Games'],['masters','Master games','Games'],['positions','Position search','Games'],['imports','Add games','Games'],
     ['analysis','Analysis board','Analysis'],['openingbook','Opening explorer','Analysis'],['repertoire','Repertoire','Analysis'],
-    ['scouting','Scout a player','Analysis'],['books','Books','Analysis'],
+    ['scouting','Scout a player','Analysis'],['lesson','Lessons','Analysis'],['books','Books','Analysis'],
     ['tactics','Puzzles','Train'],['concepts','Concepts','Train'],['endgames','Endgames','Train'],['training','Blindfold','Train'],['computer','Play computer','Train'],
     ['settings','Settings',''],['setup','Set up','']];
   const groupOf=view=>(modules.find(m=>m[0]===view)||modules[0])[2];
@@ -681,7 +681,7 @@
       await ({computer:()=>{state.analysisCleanup=ComputerPlay.mount(content,{h,button,field,select,api,heading,resizeBoard,promote:choose=>modal('Promote pawn',(body,close)=>body.append(h('div.toolbar',['q','r','b','n'].map(p=>button(p.toUpperCase(),()=>{close();choose(p);}))))),analyze:pgn=>{stashBoard();state.boards.splice(++state.boardIndex,0,makeBoard());adoptBoard(state.boardIndex);state.parsed=PGN.parse(pgn);state.node=state.parsed.root;state.selected=null;state.dirty=true;stashBoard();return go('analysis');}});},scouting:()=>ScoutingView(content,{h,button,field,select,api,heading,openGame,go,card,empty,analyzeFen,
         // Hand the freshly built prep collection to the explorer instead of making
         // the reader find it in a drop-down again.
-        openExplorer}),database:database,analysis:analysis,repertoire:repertoires,masters:masters,imports:imports,studies:studies,tactics:tactics,settings:settings,books:()=>BooksView.mount(content,shared()),home:()=>Home.mount(content,shared()),progress:()=>Home.progress(content,shared()),help:()=>Guide.help(content),positions:()=>PositionSearch.page(content,shared()),setup:()=>Setup.page(content,shared()),plan:()=>TrainingPlan.page(content,shared()),concepts:()=>ConceptsView.mount(content,shared()),endgames:()=>EndgamesView.mount(content,shared()),openingbook:()=>LibraryTools.openingView(content)}[view]||(()=>Home.mount(content,shared())))();
+        openExplorer}),database:database,analysis:analysis,repertoire:repertoires,masters:masters,imports:imports,studies:studies,tactics:tactics,settings:settings,books:()=>BooksView.mount(content,shared()),home:()=>Home.mount(content,shared()),progress:()=>Home.progress(content,shared()),help:()=>Guide.help(content),positions:()=>PositionSearch.page(content,shared()),setup:()=>Setup.page(content,shared()),lesson:()=>CoachRoom.mount(content,shared()),plan:()=>TrainingPlan.page(content,shared()),concepts:()=>ConceptsView.mount(content,shared()),endgames:()=>EndgamesView.mount(content,shared()),openingbook:()=>LibraryTools.openingView(content)}[view]||(()=>Home.mount(content,shared())))();
     }catch(err){if(ticket===state.route)content.inert=false;if(ticket===state.route)content.replaceChildren(h('div.view-error',[h('h2',{text:'Could not open this view'}),h('p.error-message',{text:err.message}),button('Try again',()=>go(view))]));}
     if(ticket===state.route)Guide.arrived(view);
   }
@@ -690,11 +690,18 @@
   function openPgn(pgn){stashBoard();const b=activeBoard();if(b.selected||b.dirty||b.parsed?.root.children.length)state.boards.splice(++state.boardIndex,0,makeBoard());adoptBoard(state.boardIndex);
     state.parsed=PGN.parse(pgn);state.node=state.parsed.root;state.selected=null;state.dirty=false;stashBoard();return go('analysis');}
   const shared=()=>({h,api,button,select,field,act,state,modal,heading,link,card,empty,openGame,openExplorer,openPgn,analyzeFen,readFen,go,savePrefs,applyPrefs,refreshMeta,resizeBoard,modules,
-    promote:choosePromotion,lichessStudies,setPreview:b=>{preview=b;}});
+    boardPgn:()=>serialize(state.parsed),promote:choosePromotion,lichessStudies,setPreview:b=>{preview=b;}});
   const database=()=>GamesView.mount(content,{h,api,button,select,field,act,state,modal,actions,heading,openGame,go,savePrefs,empty,kindLabel,KINDS,
     openingLabel,collectionCell,collectionNames,collectionsDialog,deleteMatching,refreshMeta,filterDialog,applyPrefs,download,
     setPreview:b=>{preview=b;},
     newStudy:()=>{if(state.dirty&&!confirm('Discard unsaved analysis?'))return;newGame();return go('analysis');}});
+  // Back to where the game was played. Only the two sites themselves, whatever a file claims.
+  function gameLink(t){
+    for(const value of [t.ChapterURL,t.Link,t.Site,t.GameURL]){let url;try{url=new URL(value);}catch(err){continue;}
+      const site=/^(www\.)?chess\.com$/.test(url.hostname)?'chess.com':/^(www\.)?lichess\.org$/.test(url.hostname)?'lichess':null;
+      if(site&&url.protocol==='https:'&&url.pathname.length>1)return h('a.btn',{href:url.href,target:'_blank',rel:'noopener noreferrer',text:'Open on '+site});}
+    return null;
+  }
   async function analysis() {
     if(!state.parsed)newGame();
     stashBoard();
@@ -703,7 +710,7 @@
     const saveBtn=button(state.dirty?'Save changes *':'Save game',saveGame,'primary');
     const head=heading('','',[parsed.headers.White,parsed.headers.Black].join(' — '),[
       ...actions(saveBtn,[button('Add to repertoire',addToRepertoire,'quiet'),button('Panels',panelDialog,'quiet')],
-        [['Board editor',boardEditor],['Rename board',renameActiveTab],['Export PGN',()=>download(serialize(parsed),'caissa-study.pgn')],['Keyboard shortcuts',shortcuts],null,
+        [['Board editor',boardEditor],['Rename board',renameActiveTab],['Export PGN',()=>download(serialize(parsed),'caissa-study.pgn')],...(gameLink(parsed.headers)?[gameLink(parsed.headers)]:[]),...(CoachRoom.running()?[['Open my lesson',()=>go('lesson')]]:[]),['Keyboard shortcuts',shortcuts],null,
          ['Reset board',()=>{if(state.dirty&&!confirm('Discard unsaved analysis and reset to the starting position?'))return;newGame();return go('analysis');},'danger']])]);
     // The tabs name the games, so they are the heading.
     head.classList.add('board-heading');head.firstChild.replaceWith(boardTabs());content.append(head);
@@ -2038,7 +2045,7 @@
       state.prefs.pieceSet=value;
       treatments.querySelectorAll('img[data-piece]').forEach(img=>{img.src=Board.pieceArt(value,img.dataset.piece[0],img.dataset.piece[1]);});
       await savePrefs();});
-    content.append(LibraryTools.networkStatus(),await lichessAccount(),ChessSounds.settings({h,field,select,button},state.prefs,savePrefs));await storageSettings();
+    content.append(LibraryTools.networkStatus(),await lichessAccount(),ChessSounds.settings({h,button,api},state.prefs,savePrefs));await storageSettings();
     const orientation=select([['w','White at the bottom'],['b','Black at the bottom']],state.prefs.orientation||'w',act(async()=>{state.prefs.orientation=orientation.value;await savePrefs();}));
     const coordinates=h('input',{type:'checkbox',checked:state.prefs.coordinates!==false,onchange:act(async()=>{state.prefs.coordinates=coordinates.checked;await savePrefs();})}),animate=h('input',{type:'checkbox',checked:state.prefs.animate!==false,onchange:act(async()=>{state.prefs.animate=animate.checked;await savePrefs();})});
     content.append(h('div.settings-grid',[card('Board & pieces',h('div.card-pad',[field('Board palette',swatches),h('div.toolbar',[field('Light squares',light),field('Dark squares',dark)]),field('Dark theme',h('input',{type:'checkbox',checked:!!state.prefs.darkMode,onchange:act(async e=>{state.prefs.darkMode=e.target.checked;await savePrefs();})})),field('Piece set',pieceSet),field('Piece treatment',treatments),field('Default orientation',orientation),field('Coordinates',coordinates),field('Animate moves and captures',animate),field('Animation duration',select([['100','Fast · 100 ms'],['200','Normal · 200 ms'],['350','Smooth · 350 ms'],['500','Slow · 500 ms']],String(state.prefs.animationMs||200),act(async e=>{state.prefs.animationMs=Number(e.target.value);await savePrefs();})))])),card('Preview',h('div.card-pad',[holder,h('p.muted',{style:{marginTop:'20px'},text:'Your palette applies to analysis, previews, and all seven blindfold exercises.'})]))]));

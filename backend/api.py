@@ -35,10 +35,12 @@ from .backup import Backups
 from .books import Books
 from .gaps import Gaps
 from .masters import Masters
+from .known import Known
 from .me import Me
 from .mine import OwnPuzzles
 from .puzzles import Puzzles
 from .scouting import Scouting
+from .sounds import Sounds
 from .sync import AccountSync
 
 EXTRA_FILTERS = ('annotator','site','round','termination','annotated','date_from','date_to','source','category',
@@ -107,7 +109,9 @@ class Api:
         # started here so it survives the view that turned it on being navigated away from.
         self.autoimport = AutoImport(self.library, self._lichess_token, self.study)
         self.import_lock = threading.Lock()
-        self.puzzles = Puzzles(self.library.dir)
+        self.known = Known(self.library)
+        self.puzzles = Puzzles(self.library.dir, self.known)
+        self.sounds = Sounds(self.library.dir)
         self.delete_previews = {}
         # A starter collection for an empty library only. Re-creating one the user has
         # deleted would make "delete collection" look broken after every restart.
@@ -119,7 +123,7 @@ class Api:
         self.sync = AccountSync(self.library, self._lichess_token, self.study,
                                 self.import_lock)
         self.sync.apply()
-        self.me = Me(self.library, self.puzzles, self.sync, lambda: self.library.setting('lichess_username'))
+        self.me = Me(self.library, self.puzzles, self.sync, lambda: self.library.setting('lichess_username'), self.known)
         self.mine = OwnPuzzles(self.library, self.puzzles, self.me)
         self.masters = Masters(self.library, self.study, self.import_lock)
         self.study_sync = StudySync(self.library, self.study, self._lichess_token, self.import_lock)
@@ -127,9 +131,13 @@ class Api:
         self.gaps = Gaps(self.library, self.me)
         self.positions = PositionSearch(self.library, self.study, self.sync, self.study_sync)
         self.mine.engine.path = engine_path
-        self.concepts = Concepts(self.library, self.me)
+        self.known.names = self.me.names
+        self.concepts = Concepts(self.library, self.me, self.known)
         self.plan = Plan(self.library, self.me, self.puzzles, self.concepts,
                          Engine(engine_path, threads=1, hash_mb=64))
+        self.known.rated = self.plan.rated
+        self.me.strength = lambda: self.plan.rated() or self.known.level()
+        self.me.free_days = self.plan.free_days
         self.engine_update = EngineUpdate(self.library.dir, default_binary(), self._use_engine)
         self.base_fetch = BaseFetch(self.library, self._attach_base)
         self.backups = Backups(self.library, self.puzzles, self.import_lock)
@@ -499,6 +507,8 @@ class Api:
         if method == 'GET' and not rest:
             return 200, self.sync.status()
         if method == 'POST' and not rest:
+            if body.get('service') == 'chesscom' and body.get('check'):
+                body = {**body, 'user': importers.chesscom_player(body.get('user'))}
             return 200, self.sync.add(body)
         if method == 'PUT' and rest == ['options']:
             return 200, self.sync.set_options(body)
@@ -617,13 +627,17 @@ class Api:
             return 200, self.plan.add_rating(body.get('rating') or 0, body.get('kind'), body.get('day'))
         if action == 'rating' and method == 'DELETE':
             return 200, self.plan.remove_rating(query.get('day'), query.get('kind'))
+        if action == 'schedule':
+            if method == 'PUT':
+                return 200, self.plan.set_schedule(body.get('slots'))
+            return 200, self.plan.change(body) if method == 'POST' else self.plan.week_plan(query.get('back'))
         if action == 'session':
             if method == 'POST':
-                return 200, {'session': self.plan.next() if rest[1:] == ['next'] else self.plan.start(body.get('minutes'))}
+                return 200, {'session': self.plan.next() if rest[1:] == ['next'] else self.plan.start(body.get('minutes'), body.get('key'))}
             if method == 'DELETE':
                 self.plan.cancel()
             return 200, {'session': self.plan.session(), 'on': self.plan.options()['on'],
-                         'minutes': self.plan.options()['minutes']}
+                         'minutes': self.plan.options()['minutes'], 'week': self.plan.week_plan()}
         raise ApiError('unsupported request', 405)
 
     def _route_concepts(self, method, rest, query, body):
@@ -661,7 +675,11 @@ class Api:
         accounts = sync['accounts']
         saved = next((a for a in accounts if a['service'] == 'lichess' and name and a['user'].lower() == name.lower()),
                      None if linked else next(iter(accounts), None))
-        return {'linked': linked, 'user': (name if linked else None) or (saved or {}).get('user'), 'saved': saved,
+        rows = [{'service': a['service'], 'user': a['user'], 'saved': a} for a in accounts]
+        if linked and name and not saved:
+            rows.insert(0, {'service': 'lichess', 'user': name, 'saved': None})
+        rows.sort(key=lambda r: not (linked and r['service'] == 'lichess' and r['user'].lower() == (name or '').lower()))
+        return {'accounts': rows, 'linked': linked, 'user': (name if linked else None) or (saved or {}).get('user'), 'saved': saved,
                 'syncing': sync['syncing'], 'waiting': sync['waiting'], 'progress': sync['progress'],
                 'indexing': self.study.state['running'],
                 'automatic': sync['options']['automatic'], 'minutes': sync['options']['minutes'],
@@ -683,6 +701,8 @@ class Api:
             if method == 'POST' and waiting['collections']:
                 self.study.index(waiting['collections'][0]['id'])
             return 200, waiting
+        if action == 'known':
+            return 200, self.known.change(body) if method == 'PUT' else self.known.status()
         if method == 'PUT' and action == 'names':
             return 200, self.me.set_names(body.get('names'))
         if method == 'PUT' and action == 'goals':
@@ -1579,35 +1599,19 @@ class Api:
     SECRET_SETTINGS = ("lichess_token",)
 
     def _route_sounds(self, method, rest, query, body):
-        """Which sample sets are installed, and which events each one has a sound for.
-
-        The list is read from disk rather than hard-coded because it is not fixed:
-        the lichess sets ship with the app, while chess.com's are downloaded by
-        whoever wants them and are never redistributed.
-        """
-        if method != "GET":
-            raise ApiError("unsupported sounds request", 405)
-        folder = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                              "assets", "sound")
-        labels = {"standard": "Lichess standard", "piano": "Lichess piano",
-                  "sfx": "Lichess sfx", "futuristic": "Lichess futuristic",
-                  "nes": "Lichess NES", "lisp": "Lichess lisp",
-                  "robot": "Lichess robot", "woodland": "Lichess woodland",
-                  "chesscom": "Chess.com (downloaded on this machine)"}
-        found = []
-        if os.path.isdir(folder):
-            for name in sorted(os.listdir(folder)):
-                manifest = os.path.join(folder, name, "manifest.json")
-                if not os.path.isfile(manifest):
-                    continue
-                try:
-                    with open(manifest, encoding="utf-8") as handle:
-                        events = json.load(handle)
-                except (OSError, ValueError):
-                    continue
-                found.append({"name": name, "label": labels.get(name, name.title()),
-                              "events": sorted(events)})
-        return 200, {"sets": found}
+        """The sound sets on this computer. chess.com's is fetched only by whoever asks for it."""
+        try:
+            if method == "GET" and not rest:
+                return 200, self.sounds.status()
+            if method == "GET" and len(rest) == 2:
+                return 200, (self.sounds.read(*rest), "audio/mpeg")
+            if rest == ["chesscom"] and method in ("POST", "DELETE"):
+                return 200, self.sounds.get_chesscom() if method == "POST" else self.sounds.remove_chesscom()
+        except ConnectionError as err:
+            raise ApiError(str(err), 503) from err
+        except FileNotFoundError as err:
+            raise ApiError("no such sound", 404) from err
+        raise ApiError("unsupported sounds request", 405)
 
     def _route_settings(self, method, rest, query, body):
         if rest and rest[0] in self.SECRET_SETTINGS:

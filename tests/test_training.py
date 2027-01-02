@@ -165,7 +165,7 @@ class GoalsAndStreaks(Case):
 
     def test_overview_path_and_endgames(self):
         out = self.call("GET", "me")
-        self.assertEqual(out["path"]["current"], "foundations")
+        self.assertEqual(out["path"]["current"], "expert")
         self.call("POST", "me/endgames", {"id": "lucena", "won": True, "moves": 12})
         self.call("POST", "me/endgames", {"id": "lucena", "won": True, "moves": 9})
         self.call("POST", "me/endgames", {"id": "philidor", "won": False})

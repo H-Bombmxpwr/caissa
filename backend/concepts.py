@@ -29,8 +29,8 @@ def slug(text):
 
 
 class Concepts:
-    def __init__(self, library, me):
-        self.library, self.me = library, me
+    def __init__(self, library, me, known):
+        self.library, self.me, self.known = library, me, known
         self.dir = os.path.join(library.dir, FOLDER)
         library.connect().executescript(SCHEMA)
 
@@ -85,6 +85,7 @@ class Concepts:
         games = {r[0] for r in db.execute("SELECT id FROM games WHERE id IN (%s)" % (",".join(
             str(int(g)) for g in set(chapters.values()) | {i["game"] for p in packs for c in p["concepts"] for i in c["items"]}) or "0"))}
         progress = {r["item"]: dict(r) for r in db.execute("SELECT * FROM concept_progress")}
+        known = self.known.set("concepts")
         for pack in packs:
             pack["missing"] = 0
             for concept in pack["concepts"]:
@@ -98,8 +99,10 @@ class Concepts:
                     item["tried"], item["solved"] = (held["tried"], held["solved"]) if held else (0, 0)
                     item["due"] = held["due"] if held else 0
                     kept.append(item)
-                concept["items"] = kept
-                concept["learned"] = sum(i["solved"] > 0 for i in kept)
+                concept["items"], concept["known"] = kept, concept["id"] in known
+                for item in kept:
+                    item["known"] = concept["known"] or item["id"] in known
+                concept["learned"] = sum(i["solved"] > 0 or i["known"] for i in kept)
         return packs
 
     def status(self):
@@ -113,6 +116,8 @@ class Concepts:
         for pack in packs:
             for concept in pack["concepts"]:
                 for item in concept["items"]:
+                    if item["known"]:
+                        continue
                     entry = {"id": item["id"], "concept": concept["title"], "concept_id": concept["id"], "idea": concept["idea"], "due": item["due"]}
                     if not item["tried"]:
                         new.append(entry)

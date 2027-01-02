@@ -8,7 +8,9 @@
     const {h,api,button,state,heading,resizeBoard,applyPrefs,promote,analyzeFen}=ctx;
     const list=window.ENDGAME_PRACTICE.map(([id,group,title,fen,goal,tip])=>({id,group,title,fen,goal,tip}));
     let {results}=await api('me/endgames'),closed=false,ticket=0,pending;
-    content.append(heading('Technique wins games','Endgames','Play the endings every strong player knows, against the best defence.'));
+    let known=await api('me/known'),skip=new Set(known.endgames);
+    content.append(heading('Theory you can prove','Endgames','Theoretical endings that decide title games, against the best defence.'));
+    const tell=h('div'),learn=next=>{known=next;skip=new Set(known.endgames);tell.replaceChildren();draw();};content.append(tell);
     const holder=h('div.board-holder'),board=new Board(holder,{viewOnly:false});ctx.setPreview(board);
     const title=h('h2'),goal=h('span.goal-chip'),tip=h('p'),message=h('div.puzzle-message',{role:'status'}),controls=h('div.toolbar'),index=h('div.endgame-list');
     let item=null,game=null,clean=true,over=false,moves=0,offline=false,seen=[],startLead=0,first=true;
@@ -16,11 +18,16 @@
     const side=()=>item.fen.split(' ')[1];
     const lead=fen=>[...fen.split(' ')[0]].reduce((n,c)=>{const v=VALUE[c.toLowerCase()];return v?n+((c<'a')===(side()==='w')?v:-v):n;},0);
     function draw(){
-      const groups=[...new Set(list.map(e=>e.group))];
-      index.replaceChildren(...groups.flatMap(g=>[h('h3',{text:g}),...list.filter(e=>e.group===g).map(e=>{const r=results[e.id];
+      const row=e=>{const r=results[e.id];
         return h('button.endgame-item'+(e===item?'.active':'')+(r?.solved?'.solved':''),{type:'button','aria-current':e===item?'true':'false',onclick:()=>{first=false;start(e);}},
-          [h('i',{text:r?.solved?'✓':'','aria-hidden':'true'}),h('span',{text:e.title}),h('small.muted',{text:r?.solved?(r.best?'best '+r.best+' moves':'done'):r?'tried':e.goal==='win'?'win':'draw'})]);})]));
+          [h('i',{text:r?.solved?'✓':'','aria-hidden':'true'}),h('span',{text:e.title}),h('small.muted',{text:r?.solved?(r.best?'best '+r.best+' moves':'done'):r?'tried':e.goal==='win'?'win':'draw'})]);};
+      const left=list.filter(e=>!skip.has(e.id)),out=list.filter(e=>skip.has(e.id)),open=index.querySelector('details')?.open;
+      index.replaceChildren(...[...new Set(left.map(e=>e.group))].flatMap(g=>[h('h3',{text:g}),...left.filter(e=>e.group===g).map(row)]),
+        ...(out.length?[h('details.known-list',{open:!!open},[h('summary',{text:'Already know · '+out.length}),...out.map(row)])]:[]));
     }
+    // What to play next: unproved ones first, then the one left alone the longest.
+    const following=after=>{const left=list.filter(e=>!skip.has(e.id)),pool=left.length?left:list,from=after?pool.slice(pool.indexOf(after)+1).concat(pool.slice(0,pool.indexOf(after)+1)):pool;
+      return from.find(e=>e!==after&&!results[e.id]?.solved)||pool.slice().sort((a,b)=>(results[a.id]?.last_at||0)-(results[b.id]?.last_at||0)).find(e=>e!==after)||pool[0];};
     // The verdict on a position for the side to move: win, loss, draw, or null if unknown.
     async function look(fen){
       if(!offline)try{const t=await api('tablebase?'+new URLSearchParams({fen}));
@@ -41,8 +48,8 @@
         if(game.get(from)?.type==='p'&&/[18]$/.test(to))promote(kind=>answer(from+to+kind));else answer(from+to);}});
     }
     function buttons(extra){
-      controls.replaceChildren(...(extra||[]),...(over?[button('Play again',()=>start(item)),button('Next endgame',()=>start(list[(list.indexOf(item)+1)%list.length]),'primary')]
-        :[button('Hint',hint),button('Start again',()=>start(item),'quiet')]),button('Analyse',()=>analyzeFen(game.fen()),'quiet'));
+      controls.replaceChildren(...(extra||[]),...(over?[button('Play again',()=>start(item)),button('Next endgame',()=>start(following(item)),'primary')]
+        :[button('Hint',hint),button('Start again',()=>start(item),'quiet')]),skip.has(item.id)?button('Train this again',async()=>{learn(await Known.change(ctx,'endgames',item.id,false));buttons();},'quiet'):button('I know this',async()=>{const e=item;learn(await Known.change(ctx,'endgames',e.id,true));App.toast(e.title+' is left out from now on');start(following(e));},'quiet'),button('Analyse',()=>analyzeFen(game.fen()),'quiet'));
     }
     async function hint(){const mine=ticket,found=await look(game.fen());if(mine!==ticket||over)return;
       const move=found.moves.find(m=>m.verdict&&kept(m.verdict))||found.moves[0];if(!move)throw new Error('No hint for this position.');
@@ -101,7 +108,8 @@
       h('section.card.card-pad.puzzle-side',[h('div.endgame-title',[title,goal]),tip,message,controls]),h('section.card.card-pad',[index])])]));
     state.analysisCleanup=()=>{closed=true;ticket++;clearTimeout(pending);};
     applyPrefs();resizeBoard(holder,'puzzleBoardSize',()=>360);
-    start(list.find(e=>!results[e.id]?.solved)||list[0]);
+    const ask=Known.offer(ctx,known,next=>{learn(next);if(skip.has(item.id))start(following());});if(ask)tell.append(ask);
+    start(following());
   }
   window.EndgamesView={mount};
 })();

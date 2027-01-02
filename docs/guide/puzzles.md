@@ -4,9 +4,11 @@
 database. The first visit offers a download of 50,000, 300,000 or a million puzzles. After
 that everything runs offline.
 
-- Puzzles are picked near **your rating**, which starts at 1500 and moves quickly at first.
+- Puzzles are picked near **your rating**, which starts at 1800, or at the level you
+  chose under [what you already know](training-plan.md#what-you-already-know), and moves quickly at first.
   **Difficulty** shifts the pick up or down.
 - **Theme** limits them to one idea, such as forks, pins or rook endings.
+- Mates in one, and themes you have left out, appear only when you choose them here.
 - Only your first answer counts. After a miss you can keep trying, ask for the solution, or
   come back later with **Retry a missed one**. Solving
   with a hint leaves your rating where it was.

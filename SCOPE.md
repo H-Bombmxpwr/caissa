@@ -4,6 +4,9 @@ _Last updated: 2026-09-13_
 
 ## Player analysis
 
+Caissa is for players of about 1800 and up who are working towards a title. It does not teach the rules,
+basic mates or first openings.
+
 Player lab now provides local player-pattern reports, opponent prep with online
 imports, saved-evaluation and clock aggregation, rating-filtered observed moves,
 and Stockfish best-move practice with persistent retests. Keyboard board exploration,

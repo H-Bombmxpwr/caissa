@@ -122,17 +122,7 @@ the surviving parent. Choose **Save changes** to persist the edit.
 - The **↔** panel control spans both columns beside the board. Toggle it again to
   return the panel to its original column. Full-width panels form a stack above the
   two smaller columns; arrangements are remembered per analysis tab.
-- **Settings → Move sounds** offers the bundled lichess sets — standard, piano, sfx,
-  futuristic, NES, lisp, robot, woodland — the synthesized Caissa wood/digital presets,
-  or your own audio files. Twelve events have sounds: game start, your move, opponent
-  move, capture, castling, check, promotion, game end, illegal move, notification, low
-  time and pre-move. Each can be previewed and switched off individually. No set covers
-  all twelve (lichess plays nothing for check in its standard set and ships no castling
-  sample), so a missing sample is borrowed from another installed set rather than going
-  silent, and the row says which. Run `py tools/fetch_sounds.py` to install the sets and
-  `--chesscom` to add chess.com's on your own machine — those are proprietary and are
-  never committed or shipped. **Animate moves and captures** and **Animation duration**
-  control piece glides and capture fades. See the
+- **Settings → Sound** has the sound sets, one volume and four switches. See the
   [sound guide](https://h-bombmxpwr.github.io/caissa/guide/sounds.html).
 
 ## Understanding folders and example games

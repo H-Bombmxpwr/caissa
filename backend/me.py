@@ -1,7 +1,7 @@
 """The reader: which names are theirs, what they did today, and how they are getting on.
 
 Everything here is counted from what actually happened in the library and the trainers.
-The stages on the path are practice milestones, not titles or rating estimates.
+The stages on the path are practice milestones on the way to a title, not rating estimates.
 """
 
 import datetime
@@ -12,6 +12,7 @@ import re
 import time
 
 from . import openings, pgnutil
+from .known import ENDGAMES
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS activity (
@@ -33,31 +34,28 @@ KINDS = {"puzzles": "Puzzles", "lines": "Repertoire lines", "endgames": "Endgame
 DEFAULT_GOALS = {"daily": {"puzzles": 10, "lines": 3, "endgames": 0, "reviews": 1, "mistakes": 0, "blindfold": 0},
                  "counts": "any", "rest_days": 1, "stage": None}
 
-# (id, title, about, daily plan, milestones). A milestone is (measure, target, label).
+# (id, title, the rating it leads to, about, daily plan, milestones). A milestone is
+# (measure, target, label). They are amounts of work, never an estimate of strength.
 PATH = [
-    ("foundations", "Foundations", "See simple tactics quickly and win won positions.",
-     {"puzzles": 10, "lines": 2, "endgames": 1, "reviews": 0},
-     [("puzzle_rating", 1400, "Reach a puzzle rating of 1400"), ("puzzles_solved", 200, "Solve 200 puzzles"),
-      ("endgames_beaten", 4, "Win or hold 4 endgames"), ("lines_learned", 10, "Learn 10 repertoire lines")]),
-    ("club", "Club player", "Have an opening for each colour and stop giving pieces away.",
-     {"puzzles": 15, "lines": 4, "endgames": 1, "reviews": 1},
-     [("puzzle_rating", 1700, "Reach a puzzle rating of 1700"), ("puzzles_solved", 800, "Solve 800 puzzles"),
-      ("endgames_beaten", 8, "Win or hold 8 endgames"), ("lines_learned", 30, "Learn 30 repertoire lines"),
-      ("games_reviewed", 20, "Review 20 of your games")]),
-    ("strong", "Strong club player", "Calculate further and learn from every loss.",
-     {"puzzles": 20, "lines": 6, "endgames": 1, "reviews": 1, "mistakes": 3},
-     [("puzzle_rating", 2000, "Reach a puzzle rating of 2000"), ("puzzles_solved", 2000, "Solve 2,000 puzzles"),
-      ("endgames_beaten", 12, "Win or hold 12 endgames"), ("lines_learned", 80, "Learn 80 repertoire lines"),
-      ("games_reviewed", 60, "Review 60 of your games")]),
-    ("candidate", "Candidate master", "Know your openings deeply and your endgames exactly.",
-     {"puzzles": 25, "lines": 10, "endgames": 2, "reviews": 1, "mistakes": 5},
-     [("puzzle_rating", 2300, "Reach a puzzle rating of 2300"), ("puzzles_solved", 5000, "Solve 5,000 puzzles"),
-      ("endgames_beaten", 16, "Win or hold 16 endgames"), ("lines_learned", 200, "Learn 200 repertoire lines"),
-      ("games_reviewed", 150, "Review 150 of your games")]),
-    ("master", "Master", "Keep every part of your game sharp.",
-     {"puzzles": 30, "lines": 15, "endgames": 2, "reviews": 1, "mistakes": 5},
-     [("puzzle_rating", 2500, "Reach a puzzle rating of 2500"), ("puzzles_solved", 10000, "Solve 10,000 puzzles"),
-      ("endgames_beaten", 20, "Win or hold 20 endgames"), ("lines_learned", 400, "Learn 400 repertoire lines"),
+    ("expert", "Towards Expert", 2000, "Stop losing to tactics, and have a repertoire you trust with both colours.",
+     {"puzzles": 15, "lines": 5, "endgames": 1, "reviews": 1},
+     [("puzzle_rating", 2100, "Reach a puzzle rating of 2100"), ("puzzles_solved", 1000, "Solve 1,000 puzzles"),
+      ("endgames_beaten", 6, "Win or hold 6 endgames"), ("lines_learned", 60, "Learn 60 repertoire lines"),
+      ("games_reviewed", 30, "Review 30 of your games")]),
+    ("master", "Towards National Master", 2200, "Convert what you win, and calculate one move further than your opponent.",
+     {"puzzles": 20, "lines": 8, "endgames": 1, "reviews": 1, "mistakes": 3},
+     [("puzzle_rating", 2400, "Reach a puzzle rating of 2400"), ("puzzles_solved", 3000, "Solve 3,000 puzzles"),
+      ("endgames_beaten", 12, "Win or hold 12 endgames"), ("lines_learned", 150, "Learn 150 repertoire lines"),
+      ("games_reviewed", 80, "Review 80 of your games")]),
+    ("fm", "Towards FIDE Master", 2300, "Prepare for the person, and play theoretical endings exactly.",
+     {"puzzles": 20, "lines": 12, "endgames": 2, "reviews": 1, "mistakes": 5},
+     [("puzzle_rating", 2600, "Reach a puzzle rating of 2600"), ("puzzles_solved", 8000, "Solve 8,000 puzzles"),
+      ("endgames_beaten", 17, "Win or hold 17 endgames"), ("lines_learned", 300, "Learn 300 repertoire lines"),
+      ("games_reviewed", 200, "Review 200 of your games")]),
+    ("im", "Towards International Master", 2400, "Hold a norm performance for a whole event.",
+     {"puzzles": 25, "lines": 15, "endgames": 2, "reviews": 1, "mistakes": 5},
+     [("puzzle_rating", 2700, "Reach a puzzle rating of 2700"), ("puzzles_solved", 15000, "Solve 15,000 puzzles"),
+      ("endgames_beaten", 21, "Win or hold 21 endgames"), ("lines_learned", 500, "Learn 500 repertoire lines"),
       ("games_reviewed", 400, "Review 400 of your games")]),
 ]
 
@@ -131,13 +129,18 @@ def accuracy(text):
 
 
 class Me:
-    def __init__(self, library, puzzles, sync, lichess_name):
+    def __init__(self, library, puzzles, sync, lichess_name, known=None):
+        self.known = known
         self.library = library
         self.puzzles = puzzles
         self.sync = sync
         self.lichess_name = lichess_name
         self._played = {}
         library.connect().executescript(SCHEMA)
+
+    # Given by the plan: the reader's rating, and the weekdays their schedule leaves free.
+    strength = staticmethod(lambda: 0)
+    free_days = staticmethod(lambda: ())
 
     # ---------- when a game was played, and the rating it left ----------
 
@@ -284,6 +287,8 @@ class Me:
     def streak(self):
         """Days in a row, allowing the chosen number of days off in any seven.
 
+        A day the weekly schedule leaves free is not a day off: nothing was asked of it.
+
         Today never breaks a streak: it is not over yet.
         """
         goals, db = self.goals(), self.library.connect()
@@ -291,14 +296,14 @@ class Me:
             days = {r[0] for r in db.execute("SELECT day FROM goal_days WHERE met=1")}
         else:
             days = {r[0] for r in db.execute("SELECT DISTINCT day FROM activity WHERE count>0")}
-        now = today()
+        now, free = today(), set(self.free_days())
 
         def run(start):
             length, day, missed = 0, start, []
             while True:
                 if day.isoformat() in days:
                     length += 1
-                elif day != now:
+                elif day != now and day.weekday() not in free:
                     missed = [m for m in missed if (m - day).days < 7] + [day]
                     if len(missed) > goals["rest_days"]:
                         return length
@@ -331,22 +336,25 @@ class Me:
                 due += not line.get("due") or line["due"] <= time.time() * 1000
         return {"puzzle_rating": puzzles["rating"] if puzzles["tried"] else 0,
                 "puzzles_solved": puzzles["solved"], "lines_learned": learned,
-                "endgames_beaten": db.execute("SELECT COUNT(*) FROM endgame_results WHERE solved>0").fetchone()[0],
+                "endgames_beaten": len({r[0] for r in db.execute("SELECT id FROM endgame_results WHERE solved>0")
+                                        if r[0] in ENDGAMES} | (self.known.set("endgames") if self.known else set())),
                 "games_reviewed": db.execute("SELECT COALESCE(SUM(count),0) FROM activity WHERE kind='reviews'")
                 .fetchone()[0], "lines": lines, "lines_due": due, "to_retry": puzzles["to_retry"],
                 "mine_due": puzzles["mine_due"], "mine": puzzles["mine"], "puzzles": puzzles["puzzles"]}
 
     def path(self, measures):
         stages = []
-        for ident, title, about, daily, marks in PATH:
+        strength = self.strength()
+        for ident, title, rating, about, daily, marks in PATH:
             steps = [{"label": label, "value": min(measures[m], target), "target": target,
                       "done": measures[m] >= target} for m, target, label in marks]
-            stages.append({"id": ident, "title": title, "about": about, "daily": daily, "steps": steps,
+            stages.append({"id": ident, "title": title, "about": about, "daily": daily, "steps": steps, "rating": rating,
+                           "passed": strength >= rating,
                            "done": all(s["done"] for s in steps)})
         chosen = self.goals()["stage"]
-        # Left to itself the path stands at the first stage with something still to do.
+        # Left to itself the path stands where the rating does, or at the first unfinished stage.
         current = next((s["id"] for s in stages if s["id"] == chosen), None) or \
-            next((s["id"] for s in stages if not s["done"]), stages[-1]["id"])
+            next((s["id"] for s in stages if not s["done"] and not s["passed"]), stages[-1]["id"])
         return {"stages": stages, "current": current, "chosen": bool(chosen)}
 
     def overview(self):
@@ -420,8 +428,13 @@ class Me:
             "has_annotations FROM games WHERE white IN (%s) OR black IN (%s) ORDER BY date, id" % (marks, marks),
             names * 2).fetchall()
         rows = self.played(rows)
-        speeds = {}
+        speeds, standing = {}, {}
         for row in rows:
+            # The newest rating at each time control on each site, whatever period is being looked at.
+            if row["after"] and place(row["site"]) != "Over the board" and row["speed"]:
+                cell = standing.setdefault((place(row["site"]), row["speed"]), {"games": 0, "best": 0})
+                cell.update(rating=row["after"], day=(row["date"] or "").replace(".", "-"), games=cell["games"] + 1,
+                            best=max(cell["best"], row["after"]))
             speeds[row["speed"] or "unknown"] = speeds.get(row["speed"] or "unknown", 0) + 1
         speed = speed if speed in speeds or speed == "all" else (max(speeds, key=speeds.get) if speeds else "all")
         since = (today() - datetime.timedelta(days=round(30.44 * int(months)))).strftime("%Y.%m.%d") if months else ""
@@ -465,6 +478,7 @@ class Me:
             "totals": scored(totals) if totals["games"] else totals,
             "ratings": [{"site": where, "points": [{"day": d, "rating": r} for d, r in sorted(days.items())]}
                         for where, days in ratings.items()],
+            "standing": [{"site": k[0], "speed": k[1], **v} for k, v in standing.items()],
             "accuracy": [{"month": m, "accuracy": round(sum(v) / len(v), 1), "games": len(v)}
                          for m, v in sorted(month_accuracy.items())],
             "accuracy_pending": pending,

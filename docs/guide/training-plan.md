@@ -7,7 +7,7 @@ until the essentials are there, and **Help → Set up Caissa** opens it at any t
 
 | Step | What the button does |
 | --- | --- |
-| **Your games** | connects lichess or chess.com, and keeps new games arriving |
+| **Your games** | connects lichess, chess.com or both, and keeps new games arriving |
 | **Puzzles** | downloads 50,000 rated puzzles, about 16 MB |
 | **Stockfish** | says which version you have, and looks for a newer one |
 | **Master games database** | walks you through a free database of games between players over 2400 |
@@ -32,6 +32,42 @@ to accept. So Caissa opens the page and you download the file:
 Caissa unpacks it into `reference/` and [attaches](reference-base.md) it. The file in Downloads is not
 touched, and you can delete it afterwards. `.7z`, `.zip` and `.pgn` files all work. A `.7z` needs the `tar`
 that comes with macOS and Windows 11. On other systems, unpack it first and add the `.pgn`.
+
+## Your week
+
+**Plan my week** on the Training plan page sets the days you train, for how long, and what each session is
+about: your weak spots, calculation, openings, endgames, model games, reviewing your games, a long game, or a
+lesson. **Start from a typical week** fills in five sessions to adjust.
+
+Today opens with what is planned for the day. **Move** puts a session on another day of the week, and a missed
+one can be moved, skipped or marked as done. A session ticks itself off once you have trained, and a planned
+long game does when a slow game from that day arrives. Days with nothing planned do not break your streak.
+
+## Your road to a title
+
+Add your rating after each event, US Chess or FIDE. Two ladders show how far the next title is.
+
+| US Chess | Rating | FIDE | Rating |
+| --- | --- | --- | --- |
+| Expert | 2000 | Candidate Master | 2200 |
+| National Master | 2200 | FIDE Master | 2300 |
+| Senior Master | 2400 | International Master | 2400 and three norms |
+| | | Grandmaster | 2500 and three norms |
+
+Norms are ticked by hand. The ladders show the usual route. Each federation has further rules, and Caissa does
+not look your rating up.
+
+**The work on the way** has four stages, for 2000, 2200, 2300 and 2400, with milestones in practice: puzzles,
+endings, repertoire lines and games reviewed. They are goals to work with, not a rating estimate.
+
+## What you already know
+
+Choose a level, 2000, 2200 or 2400, and the endings players at that level usually know stay out of your
+sessions. Then adjust anything by hand: endings, puzzle themes, and concepts or single positions in them.
+**I know this** on the Endgames and Concepts pages does the same. Whatever is left out counts as done on your
+path, and one click brings it back. Mates in one are always left out of mixed puzzles.
+
+The levels are Caissa's own judgement of what is usually known, so check the list once.
 
 ## Training plan
 
@@ -58,8 +94,6 @@ Games in a lichess study have no player names, so Caissa cannot know they are yo
 coming back in the chapter titles, as in *Robin - Alex* and *Max vs Robin*, the plan asks whether those
 studies are your tournaments. **Add a tournament game** takes the moves from a score sheet.
 
-**Over-the-board rating** is a number you type in after each event. Caissa draws the line towards your goal.
-
 ### A session
 
 Say how many minutes you have and choose **Start training**. The costliest area comes first. Then come a
@@ -79,6 +113,7 @@ games. The study is not changed.
 
 Play the move you would choose. If it is as good as the answer, Caissa says so and asks you to look for the
 move that shows the idea. Solved positions come back after 3, 9 and 27 days, and missed ones the next day.
+**I know this** leaves out a position or a whole concept.
 
 A set is one JSON file in `packs/` inside your library, so you can write your own groups, questions and notes:
 

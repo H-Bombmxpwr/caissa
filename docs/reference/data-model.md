@@ -13,6 +13,7 @@ library/
   studies/
     prep/study.json     a manifest naming the collections in this folder
   books/                PDFs, by id
+  sounds/chesscom/      chess.com's sounds, if you added them; never in a backup
 ```
 
 The PGN files are the library. `library.db` records, for each game, the file it is in

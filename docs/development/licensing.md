@@ -39,13 +39,15 @@ Credited in `assets/sound/CREDITS.md`, taken from lila's own `COPYING.md`.
 > **Take care**
 >
 > **chess.com's sounds are not redistributable.** They are proprietary, and nothing in this
-> repository ships them. `tools/fetch_sounds.py --chesscom` downloads them to
-> `assets/sound/chesscom/` on your own machine, where `.gitignore` and `caissa.spec` keep
-> them out of the repository and out of any build. Use them for your own study; do not pass
-> them on.
+> repository ships them. **Settings → Sound → Add chess.com's sounds** fetches them into the reader's own
+> library, for their own use. They are left out of backups. Do not pass them on.
 
-The **Caissa wood** and **Caissa digital** presets are synthesized in `js/sounds.js` and
-are part of this project.
+The **Wood** and **Soft tones** sets are synthesized in `js/sounds.js` and are part of this project.
+
+## The lesson page
+
+`deploy/` serves copies of Caissa's own GPLv3 files to the browser, unminified, along with the Cburnett pieces.
+The source is this repository.
 
 ## Master games
 

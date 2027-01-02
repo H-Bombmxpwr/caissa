@@ -120,10 +120,11 @@ The bar at the top has four sections, **Home**, **Games**, **Analysis** and **Tr
 | **Studies** | your lichess studies, and folders on disk for your collections |
 | **Puzzles** | rated lichess puzzles, puzzles from your own games, and Puzzle Rush |
 | **Concepts** | positions from your studies, grouped by the idea they teach |
-| **Endgames** | essential endings played against perfect defence |
+| **Endgames** | theoretical endings played against perfect defence |
+| **Lessons** | one live board shared with a coach |
 | **Books** | your PDFs, with a board and notes beside the page |
 | **Blindfold** | the seven-level visualisation trainer |
-| **Settings** | board, pieces, sounds, storage, and your lichess account |
+| **Settings** | board, pieces, sounds, storage, and your accounts |
 
 ## Working offline
 

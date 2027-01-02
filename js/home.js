@@ -33,11 +33,11 @@
     modal('Daily goals',(body,close)=>{
       const inputs={},grid=h('div.goal-form');
       for(const [kind,label] of Object.entries(data.kinds)){inputs[kind]=h('input',{type:'number',min:0,max:500,value:data.goals.daily[kind]||0});grid.append(field(label,inputs[kind]));}
-      const stage=select([['','Follow my progress'],...data.path.stages.map(s=>[s.id,s.title])],data.path.chosen?data.path.current:'');
+      const stage=select([['','Follow my rating'],...data.path.stages.map(s=>[s.id,s.title])],data.path.chosen?data.path.current:'');
       const fill=()=>{const chosen=data.path.stages.find(s=>s.id===(stage.value||data.path.current));for(const kind of Object.keys(inputs))inputs[kind].value=chosen.daily[kind]||0;};
       const counts=select([['any','I do anything on my plan'],['goal','I finish the whole plan']],data.goals.counts);
       const rest=select([['0','No days off'],['1','1 day off a week'],['2','2 days off a week'],['3','3 days off a week']],String(data.goals.rest_days));
-      body.append(field('Where I am on the path',stage),h('div.toolbar',[button('Use this stage’s plan',fill)]),
+      body.append(field('The title I am working towards',stage),h('div.toolbar',[button('Use this stage’s plan',fill)]),
         h('h3',{text:'Every day'}),h('p.muted',{text:'Set anything you don’t want to 0.'}),grid,
         h('h3',{text:'My streak'}),h('div.goal-form',[field('A day counts when',counts),field('Without breaking it, I can take',rest)]),
         h('div.dialog-actions',[button('Cancel',close),button('Save goals',async()=>{
@@ -57,13 +57,13 @@
   // The stages, with the one you are in open. It is on the plan page, where it is looked for.
   function pathCard(ctx,path){
     const {h}=ctx,at=path.stages.findIndex(x=>x.id===path.current);let shown=at;
-    const steps=h('div.path-steps'),stops=h('div.path-stops',{role:'tablist','aria-label':'Path to master'});
+    const steps=h('div.path-steps'),stops=h('div.path-stops',{role:'tablist','aria-label':'Path to a title'});
     function draw(){const stage=path.stages[shown];
       stops.replaceChildren(...path.stages.map((x,i)=>h('button.path-stop'+(i===shown?'.shown':'')+(i===at?'.current':'')+(x.done?'.done':''),{type:'button',role:'tab','aria-selected':String(i===shown),onclick:()=>{shown=i;draw();}},
-        [h('i',{text:x.done?'✓':String(i+1)}),h('span',{text:x.title})])));
+        [h('i',{text:x.done||x.passed?'✓':String(i+1)}),h('span',{text:x.title.replace('Towards ','')})])));
       steps.replaceChildren(h('p',{text:stage.about}),...stage.steps.map(step=>h('div.path-step'+(step.done?'.done':''),[h('div.goal-line',[h('span',{text:step.label}),h('span.muted',{text:step.done?'✓':n(step.value)+' of '+n(step.target)})]),h('progress',{max:step.target,value:step.value,'aria-label':step.label})])));}
     draw();
-    return h('section.card.path-card',[h('div.card-head',[h('h2',{text:'Path to master'}),h('span.muted',{text:'Practice milestones, not a rating estimate'})]),h('div.card-pad',[stops,steps])]);
+    return h('section.card.path-card',[h('div.card-head',[h('h2',{text:'The work on the way'}),h('span.muted',{text:'Milestones, not a rating estimate'})]),h('div.card-pad',[stops,steps])]);
   }
 
   // Today answers one question: where do you want to go? Three doors for the three things
@@ -82,7 +82,7 @@
     if(left.length||!state.prefs.tour){
       const first=!state.prefs.setup&&fresh;
       content.append(h('section.card.card-pad.welcome',{'data-left':left.length},[h('div',[h('h2',{text:left.length?first?'Welcome to Caissa':plural(left.length,'step')+' left to set up':'New here?'}),
-          h('p',{text:left.length?first?'A few minutes of setting up brings in your games, your puzzles and your engine.':({you:'Say who you are, and your games fill these pages.',puzzles:'Puzzles are one download away.',engine:'Stockfish is missing, so nothing can be analysed yet.'})[left[0]]:'A one-minute tour shows where everything is.'})]),
+          h('p',{text:left.length?first?'For players working towards a title. A few minutes of setting up brings in your games, puzzles and engine.':({you:'Say who you are, and your games fill these pages.',puzzles:'Puzzles are one download away.',engine:'Stockfish is missing, so nothing can be analysed yet.'})[left[0]]:'A one-minute tour shows where everything is.'})]),
         h('div.toolbar',[...(left.length?[button(first?'Get started':'Finish setting up',()=>go('setup'),'primary')]:[]),
           ...(state.prefs.tour?[]:[button(left.length?'Show me around':'Start the tour',()=>Guide.tour(ctx),left.length?'':'primary')]),
           button('Not now',async e=>{if(!state.prefs.tour)state.prefs.tour='skipped';if(left.length)state.prefs.setup='hidden';await ctx.savePrefs();e.target.closest('.welcome').remove();},'quiet')])]));
@@ -112,11 +112,11 @@
           h('progress',{max:target,value:done,'aria-label':data.kinds[kind]})]),
         button(full?'More':ACTION[kind],()=>open(GO[kind]),full?'quiet':'')]);});
     if(m.to_retry)goals.push(h('div.goal.goal-extra',[h('span'),h('div.goal-body',[h('strong',{text:plural(m.to_retry,'missed puzzle')+' to retry'})]),button('Retry',()=>{state.puzzleMode='retry';return go('tactics');})]));
-    const s=data.streak,running=plan.session&&!plan.session.finished;
-    const today=h('section.card.today-card',[h('div.card-head',[h('h2',{text:'Train today'}),h('div.toolbar',[button('Set goals',()=>goalsDialog(ctx,data,again),'quiet')])]),
-      h('div.card-pad',[h('div.train-now',[h('p',{text:running?'Your session is under way. The bar at the top carries on where you were.':'Say how long you have. Caissa picks exercises for your weak spots.'}),
-        ...(running?[]:[TrainingPlan.starter(ctx,plan.minutes||30,[15,30,45,60,90],fresh||left.length?'':'primary')]),button('See my plan',()=>go('plan'),'quiet')]),
-        ...(goals.length?[h('h3',{text:'Daily goals'}),...goals]:[])])]);
+    const s=data.streak,running=plan.session&&!plan.session.finished,rows=plan.week?.slots.length?TrainingPlan.todayRows(ctx,plan.week,again):[];
+    const today=h('section.card.today-card',[h('div.card-head',[h('h2',{text:'Train today'}),h('div.toolbar',[...(plan.week?[button(plan.week.slots.length?'Change my week':'Plan my week',()=>TrainingPlan.editSchedule(ctx,plan.week,again),'quiet')]:[]),button('Set goals',()=>goalsDialog(ctx,data,again),'quiet')])]),
+      h('div.card-pad',[...rows,h('div.train-now',[h('p',{text:running?'Your session is under way. The bar at the top carries on where you were.':rows.length?'Or train something else:':plan.week?.slots.length?'Nothing on your schedule today. Train anyway?':'Say how long you have. Caissa picks exercises for your weak spots.'}),
+        ...(running?[]:[TrainingPlan.starter(ctx,plan.minutes||30,[15,30,45,60,90,120],fresh||left.length||rows.length?'':'primary')]),button('See my plan',()=>go('plan'),'quiet')]),
+        ...(goals.length?plan.week?.slots.length?[h('details.daily-goals',[h('summary',{text:'Daily goals'}),...goals])]:[h('h3',{text:'Daily goals'}),...goals]:[])])]);
     const streak=h('section.card.streak-card',[h('div.card-head',[h('h2',{text:'Streak'}),h('span.muted',{text:'Best '+plural(s.best,'day')})]),
       h('div.card-pad',[h('div.streak-now',[h('strong',{text:n(s.current)}),h('span',{text:(s.current===1?'day':'days')+' in a row'})]),
         h('p.muted',{text:s.today?'Today counts.':s.current?'Do something today to keep it going.':'Do one exercise to start a streak.'}),calendar(h,data.calendar)])]);
@@ -153,6 +153,14 @@
   }
   const results=(h,c)=>h('div.wdl',{title:c.wins+' won · '+c.draws+' drawn · '+c.losses+' lost'},[['wins','won'],['draws','drew'],['losses','lost']].filter(([k])=>c[k]).map(([k,cls])=>h('i.'+cls,{style:{width:100*c[k]/c.games+'%'}})));
 
+  // Both sites side by side. They rate on different scales, so nothing is added up or converted.
+  function standingCard(ctx,rows){
+    const {h}=ctx,order=['ultraBullet','bullet','blitz','rapid','classical','correspondence'],sites=['lichess','chess.com'].filter(s=>rows.some(r=>r.site===s)),speeds=[...new Set(rows.map(r=>r.speed))].sort((a,b)=>order.indexOf(a)-order.indexOf(b));
+    const cell=(site,speed)=>{const r=rows.find(x=>x.site===site&&x.speed===speed);return h('td',r?{title:'Best '+n(r.best)+' · last played '+r.day}:{},r?[h('strong',{text:n(r.rating)}),h('small.muted',{text:plural(r.games,'game')})]:[h('span.muted',{text:'–'})]);};
+    return h('section.card.standing-card',[h('div.card-head',[h('h2',{text:'Where you stand'}),h('span.muted',{text:'After your latest game in Caissa'})]),h('div.card-pad',[h('table.standing',[h('thead',[h('tr',[h('th',{text:''}),...sites.map(s=>h('th',{scope:'col',text:s}))])]),
+      h('tbody',speeds.map(sp=>h('tr',[h('th',{scope:'row',text:sp[0].toUpperCase()+sp.slice(1)}),...sites.map(s=>cell(s,sp))])))]),...(sites.length>1?[h('p.muted',{text:'The two sites rate on different scales, so their numbers do not compare directly.'})]:[])])]);
+  }
+
   async function progress(content,ctx){
     const {h,api,button,select,state,heading,go}=ctx;let closed=false,timer;
     state.analysisCleanup=()=>{closed=true;clearTimeout(timer);};
@@ -178,6 +186,7 @@
       const table=side=>{const rows=data.openings.filter(o=>o.color===side).slice(0,8);return card(side==='w'?'Openings as White':'Openings as Black',rows.length?h('div.opening-results',rows.map(o=>h('button',{type:'button',title:'Walk this in your opening tree',onclick:()=>{state.explorerPrefill={me:true,color:side,moves:o.moves};return go('openingbook');}},[h('span',{text:o.name}),h('span.muted',{text:plural(o.games,'game')}),results(h,o),h('b',{text:o.score_pct+'%'})]))):h('p.muted',{text:'No finished games with this colour.'}));};
       body.replaceChildren(h('div.stat-tiles',[tile(n(data.games),'games'),tile(t.games?t.score_pct+'%':'—','score'),
           tile(first?n(first.at(-1).rating):'—',gain===null?'rating':'rating · '+(gain>=0?'+':'−')+Math.abs(gain)+' in this period'),tile(accuracy.length?accuracy.at(-1).y+'%':'—','accuracy, latest month')]),
+        ...(data.standing.length?[standingCard(ctx,data.standing)]:[]),
         ratings.length?card('Rating',lineChart(h,ratings,{label:'Rating over time'})):card('Rating',h('p.muted',{text:data.speed==='all'?'Choose one time control to see its rating.':'Not enough rated games to draw a line.'})),
         accuracy.length>1?card('Accuracy',lineChart(h,[{name:'Accuracy',slot:1,points:accuracy}],{label:'Average accuracy by month',unit:'%'}),data.accuracy_pending?'Still reading '+plural(data.accuracy_pending,'game')+'…':'Average by month, games with evaluations')
           :card('Accuracy',h('p.muted',{text:data.accuracy_pending?'Reading your analysed games…':'Needs evaluated games in at least two months. Lichess games you analysed there bring theirs along; for others, use Analyse this game and save.'})),

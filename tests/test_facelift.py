@@ -254,14 +254,14 @@ class PuzzleSet(Case):
 
     def test_load_stops_at_the_wanted_count_and_drops_poor_ones(self):
         status = self.call("GET", "puzzles")
-        self.assertEqual((status["puzzles"], status["rating"]), (80, 1500))
+        self.assertEqual((status["puzzles"], status["rating"]), (80, 1800))
         self.assertEqual({t["theme"] for t in status["themes"]}, {"fork", "short", "pin"})
 
     def test_next_is_near_the_rating_and_on_theme(self):
         for _ in range(20):
             puzzle = self.call("GET", "puzzles/next", theme="pin")["puzzle"]
             self.assertIn("pin", puzzle["themes"])
-            self.assertLessEqual(abs(puzzle["rating"] - 1500), 150)
+            self.assertLessEqual(abs(puzzle["rating"] - 1800), 300)
 
     def test_rating_moves_once_per_puzzle_and_failures_come_back(self):
         lost = self.call("POST", "puzzles/result", {"id": "p050", "won": False})

@@ -10,13 +10,14 @@ Three cards at the top lead to what people open Caissa for:
 - **Work on openings**: repertoire lines that are due, your opening tree, and gaps in your repertoire.
 - **Study**: [concepts](training-plan.md#concepts), your lichess studies and your books.
 
-Under them, **Train today** builds a session from your weak spots. Say how long you have and choose
+Under them, **Train today** opens with what [your week](training-plan.md#your-week) has for the day. It also builds a session from your weak spots. Say how long you have and choose
 **Start training**. See [Setting up and training](training-plan.md).
 
-The daily goals below it each have a button that takes you to the work, and work is counted wherever you
+The daily goals, folded away once you have planned a week, each have a button that takes you to the work, and work is counted wherever you
 do it. **Set goals** changes the number for each kind (0 removes it) and the rules of your streak:
 
 - a day counts when you do *anything* on the plan, or only when you finish *all* of it
+- days your week leaves free never count against it
 - you can allow yourself zero to three days off in any seven without losing the streak
 
 ## Your week
@@ -40,8 +41,16 @@ them as you type.
 results by month, and results by opening for each colour. Choose a time control and a period at the
 top. Click an opening to walk it in [your own tree](explorer.md).
 
+**Where you stand** puts your latest lichess and chess.com ratings side by side for each time control. The two
+sites rate on different scales, so the numbers do not compare directly.
+
 Accuracy needs games that carry evaluations. Lichess games you analysed there bring them along. For
 others, use **Analyse this game** on the analysis board and save.
+
+## Your accounts
+
+The top corner shows your lichess and chess.com accounts, and speaks for whichever needs attention. Open it to
+sync one now, open its profile or add the other. Chess.com games are public, so a username is enough.
 
 ## Help and the tours
 

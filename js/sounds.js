@@ -1,27 +1,22 @@
 /* Move sounds.
 
-   Three kinds of set, in order of preference:
+   A set is either made here (Wood and Soft tones, which need no files) or a folder of
+   recordings: the lichess ones that come with Caissa, and chess.com's if the reader asked
+   for them, which then live in their own library. Any single sound can be replaced by a
+   file of theirs, kept in library preferences.
 
-   * **Bundled samples** in assets/sound/<set>/<event>.mp3, fetched by
-     tools/fetch_sounds.py. The lichess sets ship with the app; chess.com's are
-     downloaded on the user's own machine and are not redistributed, so the set
-     list is read from the server rather than hard-coded here.
-   * **Caissa presets** (wood, digital), synthesized with an oscillator. They need
-     no files at all, which is what makes them the safe default.
-   * **Your own files**, kept in library preferences as data URLs.
-
-   No set has a sound for every event: lichess plays nothing for check in its
-   standard set and has no castle sample anywhere. Rather than go silent, a missing
-   sample falls back to the standard lichess set and then to the synthesized preset,
-   so every event makes some sound. */
+   Sets never borrow from each other. A set without a sound for something plays its own
+   nearest one, the way lichess plays its move sound for a check, and only if it has
+   nothing suitable does a synthesized one step in. */
 (function(){
-  let context,prefs={},catalog=null,catalogRequest=null;
-  const events=['start','move','opponent','capture','castle','check','promotion','end',
-                'illegal','notify','lowtime','premove'];
-  const EVENT_LABELS={start:'Game start',move:'Your move',opponent:'Opponent move',
-    capture:'Capture',castle:'Castling',check:'Check',promotion:'Promotion',end:'Game end',
-    illegal:'Illegal move',notify:'Notification',lowtime:'Low time',premove:'Pre-move'};
+  let context,prefs={},catalog=null,catalogRequest=null,asked=0;
+  const events=['move','opponent','capture','castle','promotion','check','end','illegal'];
+  const EVENT_LABELS={move:'Your move',opponent:'Opponent’s move',capture:'Capture',castle:'Castling',promotion:'Promotion',check:'Check',end:'Checkmate',illegal:'Move that is not allowed'};
+  const GROUPS=[['Moves','Every move, capture and castling',['move','opponent','capture','castle','promotion']],['Checks','A sound of its own',['check']],['Checkmate','When the game ends on the board',['end']],['Not allowed','When a typed or clicked move is illegal',['illegal']]];
   const SYNTH=['wood','digital'];
+  const MADE=[['off','Off'],['wood','Wood'],['digital','Soft tones']],MAIN=['standard','piano','chesscom'];
+  // What a set plays instead of a sound it does not have, nearest first.
+  const NEAREST={opponent:['move'],castle:['move'],promotion:['move'],check:['move'],end:['notify','start','capture'],illegal:[]};
   const cache=new Map();
 
   function eventFor(move,mine){
@@ -55,8 +50,7 @@
     return window.ChessSounds.play('move');
   }
 
-  /* Which sets are actually installed. chess.com's are optional, so the answer
-     comes from the server rather than from a list baked in here. */
+  // Which sets are on this computer. chess.com's is optional, so the server is asked.
   async function sets(){
     if(catalog)return catalog;
     if(!catalogRequest)catalogRequest=fetch('/api/sounds').then(r=>r.ok?r.json():{sets:[]})
@@ -67,41 +61,54 @@
 
   function installed(name){return (catalog||[]).find(s=>s.name===name);}
 
-  /* A sample for this event: your own file, then the chosen set, then lichess
-     standard, then any installed set that has one. Lichess's standard set really is
-     silent for check and checkmate, so stopping at it would leave those two events
-     with no sound at all on the set most people will pick. */
+  // Your own file, then the chosen set's own sound, then the nearest thing that set has.
   function sampleFor(pack,event){
     const custom=prefs.soundFiles?.[pack]?.[event];
     if(custom)return custom;
-    const order=[installed(pack),installed('standard'),...(catalog||[])];
-    for(const set of order)
-      if(set&&set.events.includes(event))return '/assets/sound/'+set.name+'/'+event+'.mp3';
-    return null;
+    const set=installed(pack);if(!set)return null;
+    const name=[event,...(NEAREST[event]||[])].find(e=>set.events.includes(e));
+    return name?(set.base||'/assets/sound/'+set.name+'/')+name+'.mp3':null;
   }
 
-  function synthesize(pack,event,volume){
-    context=context||new AudioContext();
-    const notes={start:[330,440],move:[260],opponent:[240],capture:[180,100],castle:[260,330],
-      check:[660,880],promotion:[440,660,880],end:[660,520,390],illegal:[110,90],
-      notify:[880,660],lowtime:[880,880],premove:[300]}[event]||[260];
-    return context.resume().then(()=>{
-      notes.forEach((hz,i)=>{const osc=context.createOscillator(),gain=context.createGain(),at=context.currentTime+i*.09;
-        osc.type=pack==='digital'?'sine':'triangle';
-        osc.frequency.setValueAtTime(hz,at);osc.frequency.exponentialRampToValueAtTime(hz*.65,at+.09);
-        gain.gain.setValueAtTime(Math.max(.001,volume*.35),at);gain.gain.exponentialRampToValueAtTime(.001,at+.12);
-        osc.connect(gain).connect(context.destination);osc.start(at);osc.stop(at+.13);});
-    });
+  /* ---------- the two sets made here ---------- */
+  // A piece set down on wood: a few milliseconds of noise for the contact, and two short
+  // hollow tones for the board answering. Nothing slides in pitch, which is what made the
+  // old ones sound like a toy.
+  function knock(at,volume,pitch=1,weight=1){
+    const out=context.createGain();out.gain.value=volume;out.connect(context.destination);
+    const length=Math.ceil(context.sampleRate*.03),noise=context.createBuffer(1,length,context.sampleRate),data=noise.getChannelData(0);
+    for(let i=0;i<length;i++)data[i]=(Math.random()*2-1)*Math.exp(-i/(length*.16));
+    const source=context.createBufferSource(),band=context.createBiquadFilter();source.buffer=noise;band.type='bandpass';band.frequency.value=1500*pitch;band.Q.value=.8;
+    source.connect(band).connect(out);source.start(at);
+    for(const [hz,level,fade] of [[190*pitch,.9*weight,.085],[430*pitch,.45,.05]])tone(at,hz,level,fade,out,.002);
+  }
+  function tone(at,hz,level,fade,out,attack=.008){
+    const osc=context.createOscillator(),gain=context.createGain();osc.type='sine';osc.frequency.value=hz;
+    gain.gain.setValueAtTime(0,at);gain.gain.linearRampToValueAtTime(level,at+attack);gain.gain.exponentialRampToValueAtTime(.0001,at+attack+fade);
+    osc.connect(gain).connect(out||context.destination);osc.start(at);osc.stop(at+attack+fade+.02);
+  }
+  async function synthesize(pack,event,volume){
+    context=context||new AudioContext();await context.resume();
+    const at=context.currentTime+.005,v=volume*(pack==='digital'?.8:.56),notes=(list,level=.45)=>list.forEach(([hz,wait])=>tone(at+wait,hz,v*level,.22));
+    if(pack==='digital'){
+      const tunes={move:[[440,0]],opponent:[[392,0]],capture:[[330,0],[330,.07]],castle:[[440,0],[440,.11]],promotion:[[440,0],[554,.09],[659,.18]],check:[[587,0],[784,.09]],end:[[523,0],[392,.16],[330,.32]],illegal:[[165,0]]};
+      return notes(tunes[event]||tunes.move,.4);
+    }
+    if(event==='illegal')return knock(at,v*.6,.55,1.2);
+    knock(at,v*(event==='capture'?1.15:1),event==='opponent'?.9:event==='capture'?1.12:1);
+    if(event==='capture')knock(at+.055,v*.6,.82);
+    if(event==='castle')knock(at+.13,v*.9,.94);
+    if(event==='check')notes([[659,.05]]);
+    if(event==='promotion')notes([[523,.06],[659,.15]]);
+    if(event==='end')notes([[523,.08],[392,.26]]);
   }
 
-  async function play(event,preview=false){
-    const pack=prefs.soundPack||'off';
-    if(pack==='off'&&!preview)return;
-    if(prefs.soundEvents?.[event]===false&&!preview)return;
-    const volume=Number(prefs.soundVolume??0.45);
+  async function play(event,preview=false,pack=prefs.soundPack||'off'){
+    if(pack==='off'||prefs.soundEvents?.[event]===false&&!preview)return;
+    const volume=Number(prefs.soundVolume??.45);
     if(volume<=0)return;
-    if(pack!=='off'&&!SYNTH.includes(pack))await sets();
-    const sample=SYNTH.includes(pack)?prefs.soundFiles?.[pack]?.[event]:sampleFor(pack,event);
+    if(!SYNTH.includes(pack))await sets();
+    const sample=sampleFor(pack,event);
     if(sample){
       // One Audio element per sample, cloned per play so quick moves overlap cleanly.
       let base=cache.get(sample);
@@ -112,62 +119,49 @@
     }
     await synthesize(SYNTH.includes(pack)?pack:'wood',event,volume);
   }
+  // A short exchange, because one click of a move says little about a set.
+  function demo(pack){
+    const mine=++asked;['move','opponent','capture','check'].forEach((event,i)=>setTimeout(()=>{if(mine===asked)ChessSounds.play(event,true,pack).catch(()=>{});},i*420));
+  }
 
+  /* ---------- the settings card ---------- */
   function settings(ui,preferences,save){
-    const {h,field,select,button}=ui;prefs=preferences;
-    const pack=select([['off','Off'],['wood','Caissa wood (synthesized)'],['digital','Caissa digital (synthesized)']],prefs.soundPack||'off');
-    const volume=h('input',{type:'range',min:0,max:1,step:.05,value:prefs.soundVolume??.45});
-    const list=h('div');
-    const note=h('p.muted',{text:'Caissa’s two presets are synthesized and always available. Sample sets are bundled with the app.'});
-    const root=h('section.card.card-pad',[h('h2',{text:'Move sounds'}),field('Sound set',pack),
-      field('Sound volume',volume),note,list]);
-
-    sets().then(available=>{
-      const bundled=available.filter(s=>s.name!=='chesscom');
-      const chesscom=available.find(s=>s.name==='chesscom');
-      for(const set of bundled)pack.append(h('option',{value:set.name,text:set.label}));
-      if(chesscom)pack.append(h('option',{value:'chesscom',text:chesscom.label}));
-      pack.append(h('option',{value:'custom',text:'My own audio files'}));
-      pack.value=prefs.soundPack||'off';
-      if(pack.value!==(prefs.soundPack||'off'))pack.value='off';
-      note.textContent=available.length
-        ?'Caissa’s two presets are synthesized. '+bundled.length+' sample sets are bundled from lichess'
-          +(chesscom?', and the chess.com set you downloaded is available too.':'. Run "py tools/fetch_sounds.py --chesscom" to add the chess.com set to this machine.')
-          +' An event a set has no sample for falls back to the lichess standard sound.'
-        :'No sample sets are installed. Run "py tools/fetch_sounds.py" to bundle the lichess sets, and add --chesscom for the chess.com set.';
-      render();
-    });
-
-    function render(){
-      list.replaceChildren();
-      const custom=pack.value==='custom';
-      for(const event of events){
-        const enabled=h('input',{type:'checkbox',checked:prefs.soundEvents?.[event]!==false,
-          onchange:async()=>{prefs.soundEvents={...prefs.soundEvents,[event]:enabled.checked};await save();}});
-        const row=h('div.sound-row',[field(EVENT_LABELS[event]||event,enabled),button('Preview',()=>play(event,true))]);
-        const set=installed(pack.value);
-        if(set&&!set.events.includes(event)){
-          const source=sampleFor(pack.value,event);
-          row.append(h('small.muted',{text:source?'Borrowed from the '+source.split('/')[3]+' set':'Synthesized'}));
-        }
-        if(custom||SYNTH.includes(pack.value)){
-          const file=h('input',{type:'file',accept:'audio/*','aria-label':'Sound file for '+event});
-          file.addEventListener('change',async()=>{const f=file.files[0],chosen=pack.value;if(!f)return;
-            if(f.size>1024*1024){App.toast('Use a sound file smaller than 1 MB');return;}
-            const reader=new FileReader();
-            reader.onload=async()=>{prefs.soundFiles=prefs.soundFiles||{};
-              prefs.soundFiles[chosen]={...prefs.soundFiles[chosen],[event]:reader.result};
-              cache.clear();await save();render();};
-            reader.readAsDataURL(f);});
-          row.append(file,h('small',{text:prefs.soundFiles?.[pack.value]?.[event]?'Your own sample is saved':'Optional: replace this sound'}));
-        }
-        list.append(row);
-      }
+    const {h,button,api}=ui;prefs=preferences;
+    const note=h('p.error-message',{role:'alert',hidden:true}),choices=h('div.sound-sets',{role:'radiogroup','aria-label':'Sound set'}),extra=h('div.sound-sets'),more=h('details.sound-more'),files=h('div');
+    const now=()=>prefs.soundPack||'off';
+    const percent=h('output'),volume=h('input',{type:'range',min:0,max:100,step:5,value:Math.round((prefs.soundVolume??.45)*100),'aria-label':'Volume'});
+    const shown=()=>{percent.textContent=volume.value+'%';};
+    volume.addEventListener('input',shown);volume.addEventListener('change',async()=>{prefs.soundVolume=Number(volume.value)/100;await save();ChessSounds.play('move',true).catch(()=>{});});shown();
+    async function choose(name){prefs.soundPack=name;cache.clear();await save();asked++;draw();if(name!=='off')demo(name);}
+    const tile=(name,label)=>{const box=h('input',{type:'radio',name:'sound-set',value:name,checked:now()===name,onchange:()=>choose(name).catch(err=>App.toast(err.message))});
+      return h('label.sound-set'+(now()===name?'.active':''),[box,h('span',{text:label})]);};
+    async function chesscom(get){
+      note.hidden=true;
+      try{const r=await fetch('/api/sounds/chesscom',{method:get?'POST':'DELETE'}),d=await r.json();if(!r.ok)throw new Error(d.error);
+        catalog=d.sets;cache.clear();if(get)await choose('chesscom');else if(now()==='chesscom')await choose('wood');else draw();}
+      catch(err){note.hidden=false;note.textContent=err.message;}
     }
-    pack.addEventListener('change',async()=>{prefs.soundPack=pack.value;cache.clear();await save();render();});
-    volume.addEventListener('change',async()=>{prefs.soundVolume=Number(volume.value);await save();});
-    render();
-    return root;
+    const switches=h('div.sound-switches',GROUPS.map(([label,about,list])=>{const box=h('input',{type:'checkbox',checked:list.some(e=>prefs.soundEvents?.[e]!==false),onchange:async()=>{
+      prefs.soundEvents={...prefs.soundEvents,...Object.fromEntries(list.map(e=>[e,box.checked]))};await save();if(box.checked)ChessSounds.play(list[0],true).catch(()=>{});}});
+      return h('label',[box,h('span',[h('b',{text:label}),h('small.muted',{text:about})])]);}));
+    function draw(){
+      const have=catalog||[],main=MAIN.map(n=>installed(n)).filter(Boolean),fun=have.filter(s=>!MAIN.includes(s.name)),held=installed('chesscom'),focus=document.activeElement?.value;
+      choices.replaceChildren(...MADE.map(([name,label])=>tile(name,label)),...main.map(s=>tile(s.name,s.label)),...(now()==='custom'?[tile('custom','My own files')]:[]),
+        ...(held?[]:[button('Add chess.com’s sounds',()=>chesscom(true),'quiet')]));
+      extra.replaceChildren(...fun.map(s=>tile(s.name,s.label)));
+      if(fun.some(s=>s.name===now()))more.open=true;
+      const own=prefs.soundFiles?.[now()]||{};
+      files.replaceChildren(...(now()==='off'?[h('p.muted',{text:'Choose a set first.'})]:events.map(event=>{
+        const file=h('input',{type:'file',accept:'audio/*','aria-label':'Your file for '+EVENT_LABELS[event]});
+        file.addEventListener('change',()=>{const f=file.files[0],pack=now();if(!f)return;if(f.size>1024*1024){App.toast('Use a sound file smaller than 1 MB');return;}
+          const reader=new FileReader();reader.onload=async()=>{prefs.soundFiles={...prefs.soundFiles,[pack]:{...prefs.soundFiles?.[pack],[event]:reader.result}};cache.clear();await save();draw();ChessSounds.play(event,true).catch(()=>{});};reader.readAsDataURL(f);});
+        return h('div.sound-row',[h('span',{text:EVENT_LABELS[event]}),button('Play',()=>ChessSounds.play(event,true),'quiet'),own[event]?button('Use the set’s sound',async()=>{const rest={...own};delete rest[event];prefs.soundFiles={...prefs.soundFiles,[now()]:rest};cache.clear();await save();draw();},'quiet'):file]);})),
+        ...(held?.removable?[h('p.muted',{text:'chess.com’s sounds belong to chess.com. They are on this computer only, for your own use, and are left out of backups.'}),h('div.toolbar',[button('Remove chess.com’s sounds',()=>chesscom(false),'quiet')])]:[]));
+      if(focus)[...choices.querySelectorAll('input'),...extra.querySelectorAll('input')].find(i=>i.value===focus)?.focus();
+    }
+    more.append(h('summary',{text:'More sounds'}),h('h3',{text:'Just for fun'}),extra,h('h3',{text:'Use your own files'}),h('p.muted',{text:'Replace any sound in the set you have chosen.'}),files);
+    sets().then(draw);draw();
+    return h('section.card.card-pad.sound-card',[h('h2',{text:'Move sounds'}),h('p.muted',{text:'Choose one to hear it.'}),choices,note,h('label.sound-volume',[h('span',{text:'Volume'}),volume,percent]),h('h3',{text:'Play a sound for'}),switches,more]);
   }
 
   window.ChessSounds={configure(p){prefs=p;cache.clear();},play,eventFor,transition,settings,sets,events,sampleFor};

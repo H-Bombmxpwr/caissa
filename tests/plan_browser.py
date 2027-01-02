@@ -108,7 +108,7 @@ with tempfile.TemporaryDirectory(prefix='caissa-plan-') as data, tempfile.Tempor
             # ---- somebody with games, puzzles and a study
             api.puzzles.load(io.StringIO(
                 'PuzzleId,FEN,Moves,Rating,RatingDeviation,Popularity,NbPlays,Themes,GameUrl,OpeningTags\n' + ''.join(
-                    'm%d,6k1/5ppp/8/8/8/8/r4PPP/1R4K1 b - - 0 1,a2a3 b1b8,%d,80,95,900,mate mateIn1,https://lichess.org/x,\n' % (i, 700 + i * 60)
+                    'm%d,6k1/5ppp/8/8/8/8/r4PPP/1R4K1 b - - 0 1,a2a3 b1b8,%d,80,95,900,mate mateIn2,https://lichess.org/x,\n' % (i, 700 + i * 60)
                     for i in range(8))), 8)
             scores = [.2, .2, .2, .2, .2, .2, .2, .2, .2, .2, .2, .2, .2, .2, .2, 3.5, .3, .3, .2, .2]
             api.library.add_games(''.join(
@@ -170,7 +170,7 @@ with tempfile.TemporaryDirectory(prefix='caissa-plan-') as data, tempfile.Tempor
             click('No thanks')
             page.locator('.otb-add input[type=number]').fill('1900')
             click('Add rating')
-            page.locator('.otb-now', has_text='300 to go to 2,200').wait_for()
+            page.locator('.ladder li[data-state=next]', has_text='Expert').get_by_text('100 to go').wait_for()
             click('Add a tournament game')
             page.locator('dialog textarea').fill('1. e4 e5 2. Nf6')
             page.get_by_role('button', name='Add game', exact=True).click()
@@ -180,6 +180,49 @@ with tempfile.TemporaryDirectory(prefix='caissa-plan-') as data, tempfile.Tempor
             page.wait_for_function('()=>!document.querySelector("dialog[open]")')
             assert api.library.connect().execute("SELECT white, result FROM games WHERE site='Over the board'").fetchone()['white'] == 'Learner'
             shot('plan')
+
+            # ---- a week of their own: planned, moved, and waiting on Today
+            click('Plan my week')
+            click('Start from a typical week')
+            assert page.locator('.schedule-row').count() == 5
+            weekday = page.evaluate('(new Date().getDay()+6)%7')
+            for i in range(5):
+                page.locator('.schedule-row').nth(0).get_by_role('button', name='Remove').click()
+            click('Add a session')
+            page.get_by_label('Day', exact=True).select_option(str(weekday))
+            page.get_by_label('What to work on').select_option('calculation')
+            page.get_by_label('How long', exact=True).select_option('30')
+            click('Save my week')
+            page.locator('.week-day.now .week-slot', has_text='Calculation').wait_for()
+            shot('week')
+            go('home')
+            page.locator('.slot-row[data-state=today]', has_text='Calculation · 30 min').wait_for()
+            shot('today')
+            page.locator('.slot-row').get_by_role('button', name='Start').click()
+            page.locator('.session-bar', has_text='Calculation · 1 of').wait_for()
+            page.locator('.session-bar').get_by_role('button', name='Stop').click()
+            assert api.plan.week_plan()['days'][weekday]['sessions'][0]['state'] == 'today', 'stopping at once is not doing it'
+            go('plan')
+            page.locator('.slot-row').get_by_role('button', name='Move').click()
+            page.get_by_label('New day').select_option(index=3)
+            click('Move it')
+            page.locator('.slot-row').wait_for(state='detached')
+
+            # ---- what they know already stays out of the way
+            page.get_by_label('Leave out', exact=True).select_option('2000')
+            page.locator('.known-card summary', has_text='4 of 22 left out').click()
+            page.get_by_label('Lucena: build a bridge').uncheck()
+            page.locator('.known-card summary', has_text='3 of 22 left out').wait_for()
+            shot('known')
+            go('endgames')
+            page.locator('.endgame-item.active').wait_for()
+            assert page.locator('.known-list .endgame-item').count() == 3
+            title = page.locator('.endgame-title h2').inner_text()
+            click('I know this')
+            page.wait_for_function('t=>document.querySelector(".endgame-title h2").textContent!==t', arg=title)
+            assert page.locator('.known-list .endgame-item').count() == 4
+            go('plan')
+            page.locator('.points-row').first.wait_for()
 
             # ---- a session walks from one exercise to the next, and ends
             page.select_option('.plan-start select', '30')
@@ -222,10 +265,10 @@ with tempfile.TemporaryDirectory(prefix='caissa-plan-') as data, tempfile.Tempor
                 click('Show the answer')
                 page.locator('.puzzle-message[data-tone=shown]', has_text='Nf3').wait_for()
             click('All concepts')
-            page.locator('.concept-card', has_text='1 of 2 solved').wait_for()
+            page.locator('.concept-card', has_text='1 of 2 done').wait_for()
 
             # ---- a set can be made from any study, and removed without touching it
-            page.locator('.concept-card', has_text='Read').get_by_role('button').click()
+            page.locator('.concept-card', has_text='Read').get_by_role('button', name='Start').click()
             click('I have studied it')
             click('All concepts')
             click('Remove set')
@@ -234,7 +277,7 @@ with tempfile.TemporaryDirectory(prefix='caissa-plan-') as data, tempfile.Tempor
 
             # ---- nothing runs off the side of a phone
             page.set_viewport_size({'width': 390, 'height': 800})
-            for view in ('home', 'setup', 'plan', 'concepts'):
+            for view in ('home', 'setup', 'plan', 'concepts', 'lesson', 'endgames', 'progress'):
                 go(view)
                 page.wait_for_timeout(250)
                 wide = page.evaluate('document.documentElement.scrollWidth-innerWidth')

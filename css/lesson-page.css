@@ -1,0 +1,15 @@
+/* What the lesson page needs of its own: the app's colours, cards and buttons, in small. */
+:root{--bg:#f2f1ec;--bg-2:#fffffb;--bg-3:#e9e8e1;--border:#d9d8cf;--text:#3c443f;--text-strong:#1c2621;--text-dim:#68726c;--accent:#2f6b4f;--accent-soft:#e3eee7;--good:#3f8f5f;--bad:#a8342b;--on-accent:#fff;--light-sq:#e8eadf;--dark-sq:#7c9a84}
+@media(prefers-color-scheme:dark){:root{--bg:#171b1a;--bg-2:#212625;--bg-3:#2c3231;--border:#3a4240;--text:#c3cac6;--text-strong:#eef2ef;--text-dim:#96a09b;--accent:#7cc79b;--accent-soft:#26382f;--good:#7fd39b;--bad:#f0907f;--on-accent:#12201a;--light-sq:#6d7ba0;--dark-sq:#3c485f}}
+body.lesson-body{font-family:-apple-system,"Segoe UI",Roboto,system-ui,sans-serif}
+.lesson-top{display:flex;align-items:center;gap:14px;padding:10px 22px;background:#1e3029;color:#cfdad4}.lesson-top a{display:flex;align-items:center;gap:8px;color:#fff;font-weight:600}
+.lesson-body main{display:block;max-width:1240px;padding:20px 22px}
+.card{background:var(--bg-2);border:1px solid var(--border);border-radius:9px}.card-pad{padding:14px 16px}.card-head{padding:10px 16px;border-bottom:1px solid var(--border)}.card-head h2{margin:0;font-size:15px;overflow-wrap:anywhere}
+.section-stack{display:grid;gap:14px;min-width:0}.toolbar{display:flex;flex-wrap:wrap;gap:8px}.muted{color:var(--text-dim)}.error-message{color:var(--bad);margin:0}
+.lesson-body .btn{font:inherit;font-size:14px;padding:7px 13px;border:1px solid var(--border);border-radius:7px;background:var(--bg-3);color:var(--text-strong);cursor:pointer}.lesson-body .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}.lesson-body .btn.quiet{background:none}.lesson-body .btn:disabled{opacity:.5;cursor:default}
+.lesson-body input{font:inherit;padding:7px 11px;border:1px solid var(--border);border-radius:7px;background:var(--bg);color:var(--text-strong)}
+.lesson-body :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.board-access{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;font-size:12px;color:var(--text-dim)}.lesson-body .board-access .btn{font-size:12px;padding:3px 9px}.cg-wrap{touch-action:none}
+.cg-shapes .shape-label{fill:#fff;stroke:none}
+.lesson-door{max-width:520px;margin:8vh auto;display:grid;gap:14px}.lesson-door h1{font-size:24px;margin:0}.lesson-door p{margin:0}
+.lesson-toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#1e3029;color:#fff;padding:10px 18px;border-radius:8px;z-index:50;max-width:90vw}

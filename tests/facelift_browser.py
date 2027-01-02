@@ -42,7 +42,7 @@ with tempfile.TemporaryDirectory(prefix='caissa-facelift-') as data:
         for i in range(GAMES)), collection='Open')
     server.api.puzzles.load(io.StringIO(
         'PuzzleId,FEN,Moves,Rating,RatingDeviation,Popularity,NbPlays,Themes,GameUrl,OpeningTags\n'
-        'mate1,6k1/5ppp/8/8/8/8/r4PPP/1R4K1 b - - 0 1,a2a3 b1b8,1500,80,95,900,mate mateIn1 backRankMate,https://lichess.org/x,\n'), 1)
+        'mate1,6k1/5ppp/8/8/8/8/r4PPP/1R4K1 b - - 0 1,a2a3 b1b8,1800,80,95,900,mate backRankMate,https://lichess.org/x,\n'), 1)
     httpd = ThreadingHTTPServer(('127.0.0.1', 0), partial(server.Handler, directory=str(ROOT)))
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     try:
@@ -198,7 +198,7 @@ with tempfile.TemporaryDirectory(prefix='caissa-facelift-') as data:
             page.get_by_text('Rb2 is not the move', exact=True).wait_for()
             page.wait_for_timeout(800)
             rating = int(page.locator('.puzzle-rating strong').inner_text())
-            assert rating < 1500
+            assert rating < 1800
             drag('b1', 'b8')
             page.get_by_text('Found it', exact=True).wait_for()
             assert int(page.locator('.puzzle-rating strong').inner_text()) == rating

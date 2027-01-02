@@ -25,9 +25,11 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from backend.sounds import CHESSCOM, CHESSCOM_FILES              # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1] / 'assets' / 'sound'
 LILA = 'https://raw.githubusercontent.com/lichess-org/lila/master/public/sound/'
-CHESSCOM = 'https://images.chesscomfiles.com/chess-themes/sounds/_MP3_/default/'
 AGENT = {'User-Agent': 'Caissa chess study (local, non-commercial)'}
 
 # lichess set -> (label, author, licence). Taken from lila's own COPYING.md; the sets
@@ -50,12 +52,6 @@ LICHESS_FILES = {
     'start': 'Confirmation', 'move': 'Move', 'opponent': 'Move', 'capture': 'Capture',
     'castle': 'Move', 'check': 'Check', 'promotion': 'Move', 'end': 'Checkmate',
     'illegal': 'Error', 'notify': 'GenericNotify', 'lowtime': 'LowTime', 'premove': 'Select',
-}
-CHESSCOM_FILES = {
-    'start': 'game-start', 'move': 'move-self', 'opponent': 'move-opponent',
-    'capture': 'capture', 'castle': 'castle', 'check': 'move-check',
-    'promotion': 'promote', 'end': 'game-end', 'illegal': 'illegal',
-    'notify': 'notify', 'lowtime': 'tenseconds', 'premove': 'premove',
 }
 
 

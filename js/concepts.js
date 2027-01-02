@@ -15,8 +15,10 @@
       if(!list.length){box.append(empty('No studies yet','Bring in your lichess studies first.',[button('Add studies',()=>{close();return go('imports');},'primary')]));return;}
       box.append(h('p',{text:'Caissa sorts the chapters by what is on the board: pawn endings, endgames, middlegames, openings and whole games. Your study is not changed.'}),field('Study',pick),
         h('div.dialog-actions',[button('Cancel',close),button('Make the set',act(async()=>{data=await api('concepts/make',{collection:Number(pick.value)});close();overview();}),'primary')]));});}
-    const ready=item=>!item.tried||item.due*1000<=Date.now();
+    const ready=item=>!item.known&&(!item.tried||item.due*1000<=Date.now());
 
+    const left=p=>{const out=p.concepts.filter(c=>c.known&&c.items.length);return out.length?[h('details.known-list',[h('summary',{text:'Already know · '+out.length}),
+      ...out.map(c=>h('div.next-row',[h('span',{text:c.title}),button('Train this again',act(async()=>{await Known.change(ctx,'concepts',c.id,false);data=await api('concepts');overview();}),'quiet')]))])]:[];};
     function overview(){
       content.classList.remove('solving');ticket++;clearTimeout(pending);
       if(!data.packs.length){body.replaceChildren(empty('No concepts yet','Pick one of your studies, and its positions become exercises that come back until you know them.',[button('Make a set from a study',choose,'primary')]));return;}
@@ -24,14 +26,14 @@
       body.replaceChildren(...data.packs.map(p=>h('section.concept-pack',[h('div.concept-head',[h('div',[h('h2',{text:p.title}),h('p.muted',{text:[p.by&&'Chosen by '+p.by,p.about].filter(Boolean).join('. ')})]),
           button('Remove set',act(async()=>{if(!confirm('Remove “'+p.title+'”?\n\nOnly the grouping goes. Your studies stay as they are.'))return;data=await api('concepts/'+p.id,null,'DELETE');overview();}),'quiet')]),
         ...(p.error?[h('p.error-message',{text:p.error})]:[]),...(p.missing?[h('p.muted',{text:plural(p.missing,'position')+' in this set '+(p.missing===1?'is':'are')+' in a study that is not here.'})]:[]),
-        h('div.concept-grid',p.concepts.filter(c=>c.items.length).map(c=>{const due=c.items.filter(ready).length;
+        h('div.concept-grid',p.concepts.filter(c=>c.items.length&&!c.known).map(c=>{const due=c.items.filter(ready).length;
           return h('article.card.card-pad.concept-card',[h('h3',{text:c.title}),h('p',{text:c.idea}),h('progress',{max:c.items.length,value:c.learned,'aria-label':c.title+': solved'}),
-            h('div.concept-foot',[h('span.muted',{text:c.learned+' of '+c.items.length+' solved'}),button(c.learned===c.items.length&&!due?'Look again':c.learned||c.items.some(i=>i.tried)?'Continue':'Start',()=>train(c),tone(due))])]);}))])));
+            h('div.concept-foot',[h('span.muted',{text:c.learned+' of '+c.items.length+' done'}),button('I know this',act(async()=>{await Known.change(ctx,'concepts',c.id,true);data=await api('concepts');overview();}),'quiet'),button(c.learned===c.items.length&&!due?'Look again':c.learned||c.items.some(i=>i.tried)?'Continue':'Start',()=>train(c),tone(due))])]);})),...left(p)])));
     }
 
     function train(concept){
       content.classList.add('solving');
-      let item=null,game=null,done=false,failed=false,at=-1;const queue=[...concept.items.filter(ready),...concept.items.filter(i=>!ready(i))];
+      let item=null,game=null,done=false,failed=false,at=-1;const queue=[...concept.items.filter(ready),...concept.items.filter(i=>!ready(i)&&!i.known),...concept.items.filter(i=>i.known)];
       const holder=h('div.board-holder'),board=new Board(holder,{viewOnly:false});ctx.setPreview(board);
       const title=h('h2'),ask=h('p'),message=h('div.puzzle-message',{role:'status'}),controls=h('div.toolbar'),source=h('p.muted',{hidden:true}),index=h('div.endgame-list');
       const say=(tone,head,text)=>{message.hidden=false;message.dataset.tone=tone;message.replaceChildren(h('strong',{text:head}),h('p',{text:text||''}));};
@@ -46,7 +48,7 @@
         const study=button('Open the study',()=>openGame(item.game,item.ply),'quiet');
         const play=button('Play it out',act(()=>{if(ComputerPlay.playing()&&!confirm('Leave the game you are playing against the computer?'))return;ComputerPlay.begin(item.fen,item.side,11);return go('computer');}),'quiet');
         controls.replaceChildren(...(item.task==='read'?[button('Open on the board',()=>openGame(item.game,item.ply),done?'quiet':'primary'),...(done?[next]:[button('I have studied it',act(async()=>{await record(true);done=true;say('good','Studied','It comes back in a few days, to see what stayed.');buttons();}))])]
-          :done?[next,play,study]:[button('Show the answer',act(reveal)),button('Skip',()=>last?back():open(at+1),'quiet')]));
+          :done?[next,play,study]:[button('Show the answer',act(reveal)),button('I know this',act(async()=>{await Known.change(ctx,'concepts',item.id,true);queue[at].known=true;list();return last?back():open(at+1);}),'quiet'),button('Skip',()=>last?back():open(at+1),'quiet')]));
       }
       const back=async()=>{data=await api('concepts');if(!closed)overview();};
       async function record(won){await api('concepts/result',{id:item.id,won});queue[at].tried++;if(won)queue[at].solved++;list();}

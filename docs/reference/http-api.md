@@ -210,10 +210,11 @@ refused with `403`.
 | `GET` / `PUT` | `/api/me/identity`, `/api/me/names` | which players are you — `{names}` |
 | `PUT` | `/api/me/goals` | `{daily, counts, rest_days, stage}` |
 | `POST` | `/api/me/did` | count practice — `{kind, count}` |
-| `GET` | `/api/me/progress` | ratings, accuracy and results — `speed`, `months` |
+| `GET` | `/api/me/progress` | ratings, accuracy, results, and `standing` on each site — `speed`, `months` |
 | `GET` / `PUT` | `/api/positions` | what can be found by position / `{games, studies}` switches for doing it automatically |
 | `POST` | `/api/positions`, `/api/positions/new` | read everything or one `{collection}` / read what is new, if that is switched on |
-| `GET` | `/api/me/account` | the linked account and how current its games and studies are |
+| `GET` | `/api/me/account` | your accounts on lichess and chess.com, and how current each one is |
+| `GET` / `PUT` | `/api/me/known` | what is left out of training / `{level}` or `{kind, id, known}`, with `kind` one of `endgames`, `themes`, `concepts` |
 | `GET` | `/api/me/week` | one week beside the one before — `back` weeks, 0 for this one |
 | `GET` / `POST` | `/api/me/gaps` | replies the repertoires do not answer / `{ignore: id}` or `{restore: true}` |
 | `GET` / `POST` | `/api/backup` | progress, backups and any waiting restore / make one |
@@ -224,10 +225,11 @@ refused with `403`.
 | `GET` | `/api/setup` | what is ready: engine, puzzles, database, position search, account |
 | `GET` / `POST` | `/api/setup/engine`, `/api/setup/engine/check` | the engine's version and download / install the latest, or only look for one |
 | `GET` / `POST` | `/api/setup/base` | databases in the Downloads folder, and progress / unpack and attach `{path}` |
-| `GET` / `PUT` | `/api/plan` | where points go, ratings, suggestions / `{target, minutes, tournament, weekly_games, declined}` |
+| `GET` / `PUT` | `/api/plan` | where points go, ratings, suggestions / `{target, minutes, tournament, weekly_games, declined, norms}` |
+| `GET` / `PUT` / `POST` | `/api/plan/schedule` | a week of planned sessions, `back` weeks ago / `{slots: [{day, focus, minutes}]}` / `{key, do: move\|skip\|done, to}` |
 | `GET` / `POST` | `/api/plan/read` | have Stockfish read slow games that carry no evaluations |
 | `POST` / `DELETE` | `/api/plan/rating` | an over-the-board rating — `{rating, kind, day}` / `day`, `kind` |
-| `GET` / `POST` / `DELETE` | `/api/plan/session` | the session under way / start one `{minutes}` / stop it |
+| `GET` / `POST` / `DELETE` | `/api/plan/session` | the session under way / start one, `{minutes}` or a planned one by `{key}` / stop it |
 | `POST` | `/api/plan/session/next` | the next exercise |
 | `GET` | `/api/concepts`, `/api/concepts/item` | the sets and what is due / one position, by `id` |
 | `POST` | `/api/concepts/result`, `/api/concepts/make` | `{id, won}` / make a set from `{collection}` |
@@ -282,5 +284,7 @@ numbered moves) and `moves` (the SAN list, so the line can be replayed), plus
 | `GET` / `POST` | `/api/books` | list PDFs, or add one as base64 |
 | `GET` | `/api/books/<id>/file` | the PDF itself, with range requests |
 | `PUT` | `/api/books/<id>` | any of `page`, `pages`, `title`, `author`, `status` |
-| `GET` | `/api/sounds` | which sample sets are installed, and the events each covers |
+| `GET` | `/api/sounds` | which sets of recordings are installed, and the events each covers |
+| `POST` / `DELETE` | `/api/sounds/chesscom` | fetch chess.com's sounds into the library / remove them |
+| `GET` | `/api/sounds/chesscom/<event>.mp3` | one of them |
 | `GET` / `PUT` | `/api/settings/<key>` | preferences; secret keys are refused |

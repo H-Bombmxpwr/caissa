@@ -1,0 +1,20 @@
+/* A live lesson, inside Caissa and on the website. */
+.lesson-grid{display:grid;grid-template-columns:minmax(0,clamp(300px,100vh - var(--lesson-around,300px),680px)) minmax(300px,1fr);gap:20px;align-items:start}
+.lesson-board{min-width:0;display:flex;flex-direction:column;gap:10px}
+.lesson-people{display:flex;align-items:center;gap:8px;font-weight:600}.lesson-people i{width:9px;height:9px;border-radius:50%;background:#8b9a92}.lesson-people[data-here=yes] i{background:var(--good)}
+.lesson-question{border-left:3px solid var(--accent);background:var(--accent-soft);padding:9px 14px;border-radius:5px}.lesson-question[data-tone=wait]{border-left-color:var(--border)}.lesson-question p{margin:0}.lesson-question[hidden],.lesson-promote[hidden],.lesson-trouble[hidden]{display:none}
+.lesson-trouble{margin:0;color:var(--bad)}
+.lesson-promote{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.lesson-nav .btn{min-width:42px}.lesson-board .toolbar{display:flex;flex-wrap:wrap;gap:8px}.lesson-board .toolbar input{flex:1;min-width:180px}
+.lesson-board .btn.active{background:var(--accent-soft);border-color:var(--accent);color:var(--text-strong)}
+.lesson-moves{max-height:230px;overflow:auto;line-height:1.9}.lesson-moves p{margin:0}
+.lesson-move{border:0;background:none;color:var(--text-strong);font:inherit;padding:1px 5px;border-radius:4px;cursor:pointer}.lesson-move:hover{background:var(--bg-3)}.lesson-move.active{background:var(--accent);color:var(--on-accent,#fff)}
+.lesson-paren{color:var(--text-dim)}
+.lesson-games,.lesson-found{display:grid;gap:2px;max-height:210px;overflow:auto}
+.lesson-game{display:grid;text-align:left;border:0;background:none;color:var(--text);font:inherit;padding:6px 9px;border-radius:5px;cursor:pointer}.lesson-game:hover:not(:disabled),.lesson-game.active{background:var(--accent-soft)}.lesson-game:disabled{cursor:default;opacity:.75}
+.lesson-game b{font-weight:600;color:var(--text-strong)}.lesson-game small{color:var(--text-dim)}
+.lesson-add{display:flex;gap:8px;margin-top:10px}.lesson-add input{flex:1;min-width:0}
+.lesson-chat{max-height:170px;overflow:auto}.lesson-chat p{margin:0 0 4px;overflow-wrap:anywhere}
+.lesson-invite[hidden]{display:none}.desk-body{--lesson-around:400px}.lesson-leave{margin-top:16px}
+.lesson-invite{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-bottom:16px}.lesson-invite .toolbar{flex:1;min-width:260px;display:flex;gap:8px}.lesson-invite input{flex:1;min-width:0}
+@media(max-width:900px){.lesson-grid{grid-template-columns:minmax(0,1fr)}}

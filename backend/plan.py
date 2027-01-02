@@ -10,10 +10,12 @@ import json
 import re
 import threading
 import time
+import uuid
 
 from . import pgnutil
 from .chess import Chess, START
 from .engine import Engine, EngineError
+from .known import ENDGAMES
 from .me import evaluations, place, today, win_percent
 
 SCHEMA = """
@@ -34,8 +36,27 @@ AREAS = {
     "endgame": ("Late-game technique", "Points lost after move 30."),
 }
 RATING_KINDS = ("US Chess", "FIDE", "Other")
-MINUTES = (15, 30, 45, 60, 90)
-DEFAULT = {"on": False, "target": 2200, "minutes": 30, "tournament": [], "weekly_games": 2, "declined": []}
+MINUTES = (15, 30, 45, 60, 90, 120)
+# What a scheduled session can be about. The areas are trained in turn; an empty list is for
+# what happens away from the trainers, and is ticked off by hand or by the game itself.
+FOCUS = {
+    "auto": ("Your weak spots", None),
+    "openings": ("Openings", ["opening"]),
+    "calculation": ("Calculation", ["missed", "middlegame"]),
+    "middlegame": ("Middlegame and conversion", ["middlegame", "winning"]),
+    "endgames": ("Endgames", ["endgame"]),
+    "concepts": ("Concepts", ["concepts"]),
+    "review": ("Review your games", ["review"]),
+    "game": ("Play a slow game", []),
+    "lesson": ("Lesson with a coach", []),
+}
+# A rating is only the first condition for some of these; the page links to the full rules.
+TITLES = (
+    ("US Chess", "https://new.uschess.org/", (("Expert", 2000, 0), ("National Master", 2200, 0), ("Senior Master", 2400, 0))),
+    ("FIDE", "https://handbook.fide.com/", (("Candidate Master", 2200, 0), ("FIDE Master", 2300, 0),
+                                            ("International Master", 2400, 3), ("Grandmaster", 2500, 3))),
+)
+DEFAULT = {"on": False, "target": 2200, "minutes": 30, "tournament": [], "weekly_games": 2, "declined": [], "norms": {}}
 CLOCK = re.compile(r"\[%clk\s+(\d+):(\d+):(\d+)")
 
 
@@ -104,11 +125,13 @@ class Plan:
         if "on" in body:
             options["on"] = bool(body["on"])
         if "target" in body:
-            options["target"] = max(600, min(2900, int(body["target"])))
+            options["target"] = max(1800, min(2900, int(body["target"])))
         if "minutes" in body:
             options["minutes"] = min(MINUTES, key=lambda m: abs(m - int(body["minutes"])))
         if "weekly_games" in body:
             options["weekly_games"] = max(0, min(14, int(body["weekly_games"])))
+        if "norms" in body:
+            options["norms"] = {t: max(0, min(9, int(body["norms"].get(t) or 0))) for t in ("International Master", "Grandmaster")}
         for key in ("tournament", "declined"):
             if key in body:
                 options[key] = sorted({int(i) for i in body[key]})
@@ -135,6 +158,105 @@ class Plan:
         with self.library._write_lock, self.library.connect() as db:
             db.execute("DELETE FROM plan_ratings WHERE day=? AND kind=?", (day, kind))
         return self.status()
+
+    def titles(self):
+        """Both ladders, with where the reader's own ratings put them. A rung once reached stays reached."""
+        held, out = self.ratings(), []
+        norms = self.options()["norms"]
+        for system, link, rungs in TITLES:
+            mine = [r["rating"] for r in held if r["kind"] == system]
+            best = max(mine, default=0)
+            steps = [{"title": t, "rating": r, "norms": n, "have": norms.get(t, 0), "reached": best >= r,
+                      "done": best >= r and norms.get(t, 0) >= n} for t, r, n in rungs]
+            out.append({"system": system, "link": link, "rating": mine[-1] if mine else None, "steps": steps,
+                        "next": next((s["title"] for s in steps if not s["done"]), None)})
+        return out
+
+    def rated(self):
+        """The latest over-the-board rating, the higher one of US Chess and FIDE, or 0."""
+        latest = {r["kind"]: r["rating"] for r in self.ratings()}
+        return max((latest.get(k, 0) for k in ("US Chess", "FIDE")), default=0)
+
+    # ---------- the weekly schedule ----------
+
+    def _json(self, key, empty):
+        try:
+            return json.loads(self.library.setting(key) or "null") or empty
+        except ValueError:
+            return empty
+
+    def slots(self):
+        return self._json("plan_schedule", [])
+
+    def set_schedule(self, slots):
+        held, out = {s["id"]: s for s in self.slots()}, []
+        for slot in (slots or [])[:28]:
+            day, focus = int(slot["day"]), str(slot.get("focus") or "auto")
+            if not 0 <= day <= 6 or focus not in FOCUS:
+                raise ValueError("Choose a day and what to work on")
+            old = held.get(slot.get("id"))
+            # A session put on another weekday starts afresh: its past days were never on the plan.
+            kept = old if old and old["day"] == day else None
+            out.append({"id": kept["id"] if kept else uuid.uuid4().hex[:8], "day": day, "focus": focus,
+                        "minutes": min(MINUTES, key=lambda m: abs(m - int(slot.get("minutes") or 60))),
+                        "since": kept["since"] if kept else today().isoformat()})
+        out.sort(key=lambda s: s["day"])
+        self.library.setting("plan_schedule", json.dumps(out))
+        return self.week_plan()
+
+    def free_days(self):
+        slots = self.slots()
+        return set(range(7)) - {s["day"] for s in slots} if slots else set()
+
+    def _mark(self, key, state, to=None):
+        log = self._json("plan_schedule_log", {})
+        old = (today() - datetime.timedelta(days=120)).isoformat()
+        log = {k: v for k, v in log.items() if k[:10] >= old}
+        log[key] = {"state": state, **({"to": to} if to else {})}
+        self.library.setting("plan_schedule_log", json.dumps(log))
+
+    def week_plan(self, back=0):
+        """One Monday to Sunday of it: what was done, what was missed, what is still to come."""
+        now, log, slots = today(), self._json("plan_schedule_log", {}), self.slots()
+        first = now - datetime.timedelta(days=now.weekday() + 7 * max(-8, min(12, int(back or 0))))
+        played = {(g["date"] or "").replace(".", "-") for g in self.games()} if any(s["focus"] == "game" for s in slots) else set()
+        days = {(first + datetime.timedelta(days=i)).isoformat(): [] for i in range(7)}
+
+        def entry(slot, due, shown, note):
+            state = note.get("state")
+            if state in (None, "moved"):
+                done = slot["focus"] == "game" and shown in played
+                state = "done" if done else "today" if shown == now.isoformat() else "missed" if shown < now.isoformat() else "coming"
+            return {"key": due + "/" + slot["id"], "focus": slot["focus"], "title": FOCUS[slot["focus"]][0], "minutes": slot["minutes"],
+                    "state": state, "by_hand": not FOCUS[slot["focus"]][1] and slot["focus"] != "auto", "moved": shown != due}
+        # A moved session can come from the week before or go to the week after.
+        for i in range(-14, 21):
+            date = first + datetime.timedelta(days=i)
+            due = date.isoformat()
+            for slot in slots:
+                if slot["day"] == date.weekday() and due >= slot["since"]:
+                    note = log.get(due + "/" + slot["id"], {})
+                    shown = note.get("to") or due
+                    if shown in days:
+                        days[shown].append(entry(slot, due, shown, note))
+        return {"first": first.isoformat(), "slots": slots, "focus": {k: v[0] for k, v in FOCUS.items()},
+                "days": [{"day": d, "sessions": s} for d, s in days.items()]}
+
+    def change(self, body):
+        """Move one session to another day, skip it, or tick it off."""
+        key, what = str(body.get("key") or ""), body.get("do")
+        due, _, ident = key.partition("/")
+        if what not in ("move", "skip", "done") or not any(s["id"] == ident for s in self.slots()):
+            raise ValueError("That session is not on your schedule any more")
+        datetime.date.fromisoformat(due)
+        if what == "move":
+            to = datetime.date.fromisoformat(str(body.get("to")))
+            if not 0 <= (to - today()).days <= 13:
+                raise ValueError("Move it to a day in the next two weeks")
+            self._mark(key, "moved", to.isoformat())
+        else:
+            self._mark(key, "skipped" if what == "skip" else "done", self._json("plan_schedule_log", {}).get(key, {}).get("to"))
+        return self.week_plan()
 
     # ---------- which games ----------
 
@@ -328,12 +450,12 @@ class Plan:
         return out
 
     def _to_review(self):
-        """The newest slow game not yet looked at here, a lost one first."""
+        """The newest slow games not yet looked at here, lost ones first."""
         done = set(json.loads(self.library.setting("plan_reviewed") or "[]"))
         games = [g for g in self.games()[:15] if g["id"] not in done]
         held = self._held(games)
         games.sort(key=lambda g: (g["where"] != "Over the board", held.get(g["id"], {"final": 100})["final"] > 35))
-        return games[0] if games else None
+        return games
 
     def week(self):
         """Slow games played in the last seven days. A date is all an over-the-board game has."""
@@ -372,17 +494,59 @@ class Plan:
                         "target": min(measures["mine_due"], max(3, round(minutes / 2))), "open": {"page": "mine"}}
             return puzzles("Calculate", "Longer lines, a little above your level. Work the whole line out before you move.",
                            "long" if turn % 3 else "veryLong", 100, 3) or None
-        if turn % 2 and have:
+        left = len(ENDGAMES) - len(self.me.known.set("endgames")) if self.me.known else len(ENDGAMES)
+        if have and (turn % 2 or not left):
             return puzzles("Endgame tactics", "Points are going after move 30.", "endgame", 0, 1.5)
-        return {"title": "Play an endgame", "why": title + " is costing you points. Play one out against perfect defence.",
+        if not left:
+            return None
+        return {"title": "Play an endgame", "why": "Know the result, then prove it against perfect defence.",
                 "kind": "endgames", "target": 1 if minutes < 15 else 2, "open": {"page": "endgames"}}
 
-    def build(self, minutes):
+    def _focused(self, areas, minutes, measures, turn):
+        """A session about one thing: its exercises in every variety there is."""
+        due, games, limit = self.concepts.due(), self._to_review(), max(2, minutes // 15)
+
+        def made(share):
+            blocks = []
+            for step in range(limit):
+                for area in areas:
+                    if area == "review":
+                        block = self._review(games[step]) if step < len(games) and step < max(1, minutes // 30) else None
+                    elif area == "concepts":
+                        ids = list(dict.fromkeys(d["concept_id"] for d in due))
+                        block = self._concept(ids[step], due, 6) if step < len(ids) else None
+                    else:
+                        block = self._block(area, share, measures, turn + step)
+                    same = [b for b in blocks if block and b["open"] == block["open"]]
+                    if block and not same and len(blocks) < limit:
+                        blocks.append({"area": area, **block})
+            return blocks
+        # How many there are decides how long each one gets, so it is worked out twice.
+        count = len(made(15))
+        return [{"minutes": round(minutes / count), **b} for b in made(minutes / count)] if count else []
+
+    @staticmethod
+    def _concept(ident, due, most=3):
+        mine = [d for d in due if d["concept_id"] == ident]
+        return {"title": "Concept: " + mine[0]["concept"], "why": mine[0]["idea"], "kind": "concepts",
+                "target": min(most, len(mine)), "open": {"page": "concepts", "concept": ident}}
+
+    @staticmethod
+    def _review(game):
+        return {"title": "Review a slow game", "why": "Say what you were thinking at each mistake before you look at the answer.",
+                "kind": "reviews", "target": 1, "open": {"page": "analysis", "game": game["id"]}}
+
+    def build(self, minutes, focus="auto"):
         """Worst areas first, concepts and a review between them. Two sittings differ."""
         measures, areas = self.me.measures(), [a["id"] for a in self.profile()["areas"] if a["cost"]]
         areas += [a for a in ("missed", "middlegame", "endgame", "opening", "winning") if a not in areas]
         turn = int(self.library.setting("plan_sessions") or 0)
-        count = {15: 2, 30: 3, 45: 4, 60: 5, 90: 6}[minutes]
+        if FOCUS[focus][1]:
+            # Nothing of that kind waiting is no reason to lose the evening.
+            blocks = self._focused(FOCUS[focus][1], minutes, measures, turn)
+            if blocks:
+                return blocks
+        count = {15: 2, 30: 3, 45: 4, 60: 5, 90: 6, 120: 7}[minutes]
         share, blocks = minutes / count, []
         due = self.concepts.due()
         review = self._to_review()
@@ -391,12 +555,9 @@ class Plan:
         wanted = [areas[0]] + [others[(turn + i) % len(others)] for i in range(len(others))]
         extras = []
         if due:
-            extras.append({"title": "Concept: " + due[0]["concept"], "why": due[0]["idea"], "kind": "concepts",
-                           "target": max(1, min(3, len([d for d in due if d["concept_id"] == due[0]["concept_id"]]))),
-                           "open": {"page": "concepts", "concept": due[0]["concept_id"]}})
+            extras.append(self._concept(due[0]["concept_id"], due))
         if review and count >= 3:
-            extras.append({"title": "Review a slow game", "why": "Say what you were thinking at each mistake before you look at the answer.",
-                           "kind": "reviews", "target": 1, "open": {"page": "analysis", "game": review["id"]}})
+            extras.append(self._review(review[0]))
         for area in wanted:
             if len(blocks) + len(extras) >= count and blocks:
                 break
@@ -423,16 +584,21 @@ class Plan:
     def _save(self, held):
         self.library.setting("plan_session", json.dumps(held) if held else "")
 
-    def start(self, minutes):
-        options = self.options()
+    def start(self, minutes, key=None):
+        options, focus = self.options(), "auto"
+        if key:
+            slot = next((s for s in self.slots() if s["id"] == str(key).partition("/")[2]), None)
+            if not slot:
+                raise ValueError("That session is not on your schedule any more")
+            minutes, focus = slot["minutes"], slot["focus"]
         minutes = min(MINUTES, key=lambda m: abs(m - int(minutes or options["minutes"])))
-        blocks = self.build(minutes)
+        blocks = self.build(minutes, focus)
         if not blocks:
             raise ValueError("There is nothing to train with yet. Get your puzzles on the Set up page first.")
         options.update(on=True, minutes=minutes)
         self.library.setting("plan", json.dumps(options))
         blocks[0]["base"] = self.me._day(today().isoformat()).get(blocks[0]["kind"], 0)
-        self._save({"day": today().isoformat(), "minutes": minutes, "at": 0, "blocks": blocks})
+        self._save({"day": today().isoformat(), "minutes": minutes, "at": 0, "blocks": blocks, "slot": key, "focus": FOCUS[focus][0] if key else None})
         return self.session()
 
     def next(self):
@@ -453,14 +619,22 @@ class Plan:
             self.library.setting("plan_sessions", str(int(self.library.setting("plan_sessions") or 0) + 1))
             if any(b.get("done") for b in held["blocks"]):
                 self.me.met(held["day"])
+                self._kept(held)
         self._save(held)
         return self.session()
 
+    def _kept(self, held):
+        if held.get("slot"):
+            self._mark(held["slot"], "done", self._json("plan_schedule_log", {}).get(held["slot"], {}).get("to"))
+
     def cancel(self):
+        held = self.session()
+        if held and not held["finished"] and any(b.get("done") for b in held["blocks"]):
+            self._kept(held)
         self._save(None)
 
     def status(self):
         return {"options": self.options(), "ratings": self.ratings(), "kinds": RATING_KINDS, "minutes": MINUTES,
                 "profile": self.profile(), "reading": dict(self.state), "session": self.session(),
-                "suggestions": self.suggestions(), "slow_games": self.week(),
+                "suggestions": self.suggestions(), "slow_games": self.week(), "titles": self.titles(), "week": self.week_plan(),
                 "puzzles": bool(self.puzzles.standing()["puzzles"])}

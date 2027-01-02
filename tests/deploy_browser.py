@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import Error, sync_playwright
 
 PORT = '8931'
 url = 'http://127.0.0.1:' + PORT
@@ -54,7 +54,10 @@ try:
         raise AssertionError('deploy/serve.py did not come up')
 
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(channel='msedge', headless=True)
+        try:
+            browser = pw.chromium.launch(channel='msedge', headless=True)
+        except Error:
+            browser = pw.chromium.launch(headless=True)
         errors = []
 
         def open_page(agent=None, api=None):

@@ -4,10 +4,11 @@
 
 # Caissa
 
-**A desktop chess workbench that studies your games and the player behind them.**
+**A desktop chess workbench for players working towards a title.**
 
 Your games, on your disk, as ordinary PGN. Analysed by a bundled Stockfish,
-explored move by move, drilled as a repertoire, and studied blindfold.
+explored move by move, drilled as a repertoire, and turned into a weekly
+training plan. Made for players of about 1800 and up.
 
 Open **Scout a player** for evidence-backed player reports, opponent preparation,
 clock patterns, and scheduled practice from saved mistakes. See the
@@ -45,6 +46,8 @@ endgame tablebase lookup, a Wikipedia summary.
 | **Openings, judged** | Walk a collection's tree and see how it went for whoever played it — scores from their side, trends by year, and the lines that cost the most points. |
 | **Repertoires that drill** | A lichess study, or any PGN with variations, becomes spaced-repetition drills you play blindfold. |
 | **Imports from anywhere** | PGN, ZIP/GZ/BZ2/ZST archives, folders, URLs, lichess (including private studies), chess.com, and ChessBase exports with their encoding and tags intact. |
+| **Training towards a title** | A week you plan, sessions built on where your slow games lose points, theoretical endings against perfect defence, and the US Chess and FIDE titles ahead. |
+| **Live lessons** | A coach opens a link in any browser and shares your board. |
 | **Blindfold training** | The seven-level visualisation trainer, on the same board as everything else. |
 
 ## Install

@@ -17,7 +17,8 @@ uv run python -m unittest discover -s tests -p "test_*.py"
 | `test_storage.py` | storage relocation and restart persistence |
 | `test_chess.py` | the Python rules engine on the five standard perft positions |
 | `test_facelift.py` | combined sorts, bulk actions, duplicates, material search, account sync, puzzles |
-| `test_training_plan.py` | the plan and its sessions, concept sets, engine updates, the guided database |
+| `test_training_plan.py` | the plan and its sessions, the week, titles, what is known, chess.com accounts and sounds, concept sets, engine updates, the guided database |
+| `test_lessons.py` | live lessons: who may do what, hidden moves, limits, the hosted copies |
 | `test_coach.py` | repertoire gaps, the weekly summary, backup and restore |
 | `test_training.py` | master games, suggestions, goals and streaks, study sync, books, own puzzles, rush, prep plan |
 | `test_library_tools.py` | books, the opening book, position library |
@@ -60,6 +61,7 @@ uv run python tests\training_browser.py
 uv run python tests\coach_browser.py
 uv run python tests\imports_browser.py
 uv run python tests\plan_browser.py
+uv run python tests\lesson_browser.py
 ```
 
 `workbench_browser.py` checks board rendering against the rules engine, navigation,
@@ -71,6 +73,8 @@ deletion, and the two smoke pages.
 
 `plan_browser.py` starts from an empty library: setting up, the short tour, page help, the plan, a session,
 concepts, and adding a database from a stand-in Downloads folder.
+
+`lesson_browser.py` holds a whole lesson between Caissa and a second browser on the hosted page.
 
 `coach_browser.py` covers repertoire gaps, the weekly summary, playing from a position, and backups.
 
@@ -105,9 +109,8 @@ application. It checks that each platform is offered its own build, that the ass
 match what the release workflow produces, and that the folder stays small.
 
 `sounds_browser.py` checks the sound catalogue against what is actually on disk, that
-every file it claims is served as audio, that every event resolves to a real sample
-through the fallback chain, and that the settings card offers the bundled sets without
-asking for files.
+every file it claims is served as audio, that no set borrows from
+another, that choosing a set plays it, and that chess.com's set arrives whole or not at all.
 
 ## Smoke pages
 

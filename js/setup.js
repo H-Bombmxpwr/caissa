@@ -4,7 +4,7 @@
   'use strict';
   const n=v=>Number(v).toLocaleString(),size=b=>b>=1e9?(b/1e9).toFixed(1)+' GB':Math.max(1,Math.round(b/1e6))+' MB';
   // What is still missing, in the order it is worth doing.
-  function missing(d){return [!d.names.length&&!d.account.user&&'you',!d.puzzles.puzzles&&'puzzles',!d.engine.installed&&'engine',!d.base.attached.length&&'base'].filter(Boolean);}
+  function missing(d){return [!d.names.length&&!d.account.accounts.length&&'you',!d.puzzles.puzzles&&'puzzles',!d.engine.installed&&'engine',!d.base.attached.length&&'base'].filter(Boolean);}
   const essential=d=>missing(d).filter(k=>k!=='base');
 
   function page(content,ctx){
@@ -40,10 +40,12 @@
         !busy&&button(baseOpen?'Close':'Show me how',()=>{baseOpen=!baseOpen;shape='';return load();},baseOpen?'quiet':''));
     }
     function draw(d){
-      const a=d.account,p=d.puzzles,pos=d.positions,busyPuzzles=p.download.running,synced=!!a.saved;
+      const a=d.account,p=d.puzzles,pos=d.positions,busyPuzzles=p.download.running,has=service=>a.accounts.some(r=>r.service===service),synced=a.accounts.some(r=>r.service==='lichess'&&r.saved);
       list.replaceChildren(
-        row('you',!!(d.names.length||a.user),'Your games',a.user?'Signed in as '+a.user+(synced?'. New games arrive by themselves.':'. New games do not arrive by themselves yet.'):d.names.length?'Caissa knows you as '+d.names.join(', ')+'.':'Connect lichess or chess.com and your games arrive by themselves.',[],
-          a.linked&&a.user&&!synced?button('Keep my games up to date',act(async()=>{await api('sync',{service:'lichess',user:a.user,history:'all'});App.toast('Fetching your games in the background.');AccountChip.refresh();await load();}),'primary'):!a.user&&!d.names.length?button('Connect an account',()=>go('imports'),'primary'):button('Accounts',()=>go('imports'),'quiet')),
+        row('you',!!(d.names.length||a.accounts.length),'Your games',a.accounts.length?a.accounts.map(r=>r.user+' on '+AccountChip.SITE[r.service]+(r.saved?'':', not syncing yet')).join('. ')+'. '+(a.accounts.some(r=>r.saved)?'New games arrive by themselves.':''):d.names.length?'Caissa knows you as '+d.names.join(', ')+'.':'Connect lichess, chess.com or both, and your games arrive by themselves.',[],
+          a.linked&&a.user&&!synced&&button('Keep my lichess games up to date',act(async()=>{await api('sync',{service:'lichess',user:a.user,history:'all'});App.toast('Fetching your games in the background.');AccountChip.refresh();await load();}),'primary'),
+          !a.linked&&!has('lichess')&&button('Connect lichess',()=>Mentor.tokenFirst(ctx,'lichess',()=>{AccountChip.refresh();return load();}),a.accounts.length||d.names.length?'':'primary'),
+          !has('chesscom')&&button('Add chess.com',()=>AccountChip.addChesscom(ctx,load)),button('Accounts',()=>go('imports'),'quiet')),
         row('puzzles',!!p.puzzles,'Puzzles',p.puzzles?n(p.puzzles)+' puzzles, ready to solve offline.':'50,000 rated puzzles covering every theme. About 16 MB, and no account needed.',[...(busyPuzzles?[h('p.muted',{role:'status',text:n(p.download.done)+' of '+n(p.download.total)}),bar(p.download.done,p.download.total,'Puzzle download')]:[]),...fail(p.download.error)],
           !busyPuzzles&&(p.puzzles?button('Solve',()=>go('tactics'),'quiet'):button('Get puzzles',post('puzzles/download',{size:'starter'}),'primary'))),
         engine(d.engine),base(d.base),

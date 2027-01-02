@@ -22,10 +22,8 @@ using the [release workflow](releasing.md).
 
 > **Warning**
 >
-> `assets/sound/chesscom/` is stripped from the build. chess.com's audio is proprietary:
-> `tools/fetch_sounds.py --chesscom` puts it on your own machine for your own use, and
-> `.gitignore` plus the spec's filter keep it out of both the repository and any build you
-> hand to someone else.
+> chess.com's audio is proprietary and must not be in a build. Readers fetch it into their own library.
+> `.gitignore` and the spec's filter also keep out a copy in `assets/sound/chesscom/`, where older versions put it.
 
 ## Checking it
 

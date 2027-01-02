@@ -16,7 +16,7 @@ import urllib.request
 
 URL = "https://database.lichess.org/lichess_db_puzzle.csv.zst"
 SIZES = {"starter": 50000, "large": 300000, "huge": 1000000}
-START_RATING = 1500
+START_RATING = 1800
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS puzzles (
@@ -43,7 +43,8 @@ RUSH_MODES = ("3", "5", "survival")
 
 
 class Puzzles:
-    def __init__(self, data_dir):
+    def __init__(self, data_dir, skills=None):
+        self.skills = skills                                # what the solver already knows, if anybody asked
         self.path = os.path.join(data_dir, "puzzles.sqlite3")
         self.lock = threading.Lock()
         self.stop_flag = threading.Event()
@@ -128,13 +129,16 @@ class Puzzles:
 
     # ---------- solving them ----------
 
-    @staticmethod
-    def _rating(db):
+    def _rating(self, db):
         row = db.execute("SELECT rating FROM attempts ORDER BY n DESC LIMIT 1").fetchone()
-        return row[0] if row else START_RATING
+        return row[0] if row else max(START_RATING, self.skills.level() if self.skills else 0)
 
     def next(self, theme=None, offset=0, exclude=None):
-        """A puzzle near the solver's rating that they have not already solved."""
+        """A puzzle near the solver's rating that they have not already solved.
+
+        Themes the solver knows are left out, unless one of them is what was asked for.
+        """
+        known = self.skills.set("themes") - {theme} if self.skills else set()
         db = self.connect()
         try:
             target = self._rating(db) + int(offset or 0)
@@ -150,8 +154,11 @@ class Puzzles:
                         "rating BETWEEN ? AND ? AND id<>? AND NOT EXISTS "
                         "(SELECT 1 FROM attempts a WHERE a.id=p.id) ORDER BY rating LIMIT 200",
                         args + [start, target + width, exclude or ""])]
-                    if found:
-                        return self._puzzle(db, random.choice(found))
+                    random.shuffle(found)
+                    for ident in found:
+                        puzzle = self._puzzle(db, ident)
+                        if not known & set(puzzle["themes"]):
+                            return puzzle
             return None
         finally:
             db.close()
