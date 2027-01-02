@@ -109,7 +109,7 @@ an import; use import history for that.
 
 ## lichess studies
 
-**My lichess studies** brings in every study on your account, private and unlisted ones
+**Games → Studies → My lichess studies** brings in every study on your account, private and unlisted ones
 included, once it is connected. See [Your lichess account](lichess.md).
 
 ## Master games

@@ -74,7 +74,7 @@ class PickAssetTests(unittest.TestCase):
         self.assertIn('linux', sf.pick_asset(CURRENT, 'FreeBSD', 'x86_64')['name'])
 
     def test_a_release_with_nothing_usable_says_what_it_had(self):
-        with self.assertRaises(SystemExit) as caught:
+        with self.assertRaises(LookupError) as caught:
             sf.pick_asset(assets('stockfish-android-arm64-universal.tar.gz'), 'Windows', 'AMD64')
         self.assertIn('android', str(caught.exception))
 

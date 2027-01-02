@@ -21,7 +21,7 @@ import zipfile
 from contextlib import closing
 
 DATABASES = ("library.db", "puzzles.sqlite3")
-FOLDERS = ("collections", "studies", "books")
+FOLDERS = ("collections", "studies", "books", "packs")
 PRIVATE = ("lichess_token",)
 FOLDER, STAGING = "backups", ".restore"
 NAME = re.compile(r"caissa-backup-[0-9-]+\.zip")

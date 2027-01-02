@@ -20,6 +20,8 @@ Attaching is the right choice for a base you downloaded and will not edit. Impor
 the right choice for everything else, because a collection that owns its PGN is a
 collection you can move, rename and delete without thinking about it.
 
+To get a good one without doing any of this by hand, use [Set up](training-plan.md#the-master-games-database).
+
 ## The recommended setup
 
 This is the setup the guide is written against, and a good default:

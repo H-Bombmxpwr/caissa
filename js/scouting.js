@@ -4,7 +4,7 @@
   const FETCH_LABEL={lichess:'Lichess',chesscom:'Chess.com'};
   window.ScoutingView = async function (content, ctx) {
     const {h, button, field, select, api, heading, openGame, analyzeFen, openExplorer} = ctx;
-    content.append(heading('Understand the player','Player lab','Find recurring patterns, prepare for an opponent, and retest mistakes from your games.'));
+    content.append(heading('Understand the player','Scout a player','Find recurring patterns, prepare for an opponent, and retest mistakes from your games.'));
     const player=h('input',{placeholder:'Name or online handle',value:'','data-suggest':'player',autocomplete:'off'});
     // Scouting somebody else is the obvious use, so it leads; turning the same report
     // on yourself is the same machinery read the other way round and is explained as such.
@@ -38,7 +38,7 @@
     // used to fill the screen above the very fields they described. The one-line
     // purpose of the chosen mode stays visible, since it changes with the choice.
     const guide=h('details.card.card-pad.how-it-works',[
-      h('summary',{text:'How the Player lab works'}),
+      h('summary',{text:'How the report works'}),
       h('p',{text:'The Player Lab replays one person’s games and reports what keeps happening in them. Name the player, choose where the games come from, and press Build report once: fetching, indexing and the report itself all happen in that single run. Nothing is guessed — every figure links to the games it came from.'}),
       h('ol',[
         h('li',{text:'Name the player. Opponent prep wants their exact PGN name or online handle; My prep fills in your linked Lichess username by itself.'}),

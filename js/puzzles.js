@@ -14,6 +14,8 @@
     content.append(heading('Recognise the opportunity','Puzzles','Rated tactics from real games, picked to match your level.'));
     const body=h('div'),tabs=h('div.section-tabs',{'aria-label':'Ways to solve'});content.append(tabs,body);
     let mode=['mine','rush'].includes(state.puzzleMode)?state.puzzleMode:'rated',retryFirst=state.puzzleMode==='retry',leave=()=>{},switching=0;state.puzzleMode=null;
+    // A training session asks for one kind of puzzle without touching what you chose.
+    const set=state.puzzleSet||null;state.puzzleSet=null;
     async function open(next){
       const mine=++switching;mode=next;leave();leave=()=>{};document.removeEventListener('keydown',keys);clearTimeout(poll);
       tabs.replaceChildren(...[['rated','Rated'],['mine','From my games'],['rush','Puzzle Rush']].map(([id,label])=>{const b=button(label,()=>open(id));b.classList.toggle('active',id===mode);b.setAttribute('aria-pressed',String(id===mode));return b;}));
@@ -37,14 +39,14 @@
       document.removeEventListener('keydown',keys);
       if(!data.puzzles){body.replaceChildren(h('section.card.card-pad.puzzle-setup',[h('h2',{text:'Get a puzzle set'}),h('p',{text:'A set covers every theme and level. You can add more at any time without losing your rating.'}),downloadCard()]));return;}
       const holder=h('div.board-holder'),board=new Board(holder,{viewOnly:false});ctx.setPreview(board);
-      const prefs=state.prefs.puzzles||{};
+      const prefs=set?{...state.prefs.puzzles,theme:set.theme,level:String(set.level)}:state.prefs.puzzles||{};
       const rating=h('strong'),change=h('span.puzzle-change'),facts=h('p.muted');
       const message=h('div.puzzle-message',{role:'status'}),controls=h('div.toolbar'),about=h('div.puzzle-about');
       const have=new Map(data.themes.map(t=>[t.theme,t.puzzles]));
-      const theme=h('select',{onchange:act(()=>{remember();return load();})},[h('option',{value:'',text:'Mixed themes'}),...GROUPS.map(([label,list])=>h('optgroup',{label},list.filter(t=>have.has(t)).map(t=>h('option',{value:t,text:title(t)+' · '+have.get(t).toLocaleString()}))))]);
+      const theme=h('select',{onchange:act(()=>{remember();return load();})},[h('option',{value:'',text:'Mixed themes'}),...(set?.theme&&!KNOWN.has(set.theme)&&have.has(set.theme)?[h('option',{value:set.theme,text:title(set.theme)+' · '+have.get(set.theme).toLocaleString()})]:[]),...GROUPS.map(([label,list])=>h('optgroup',{label},list.filter(t=>have.has(t)).map(t=>h('option',{value:t,text:title(t)+' · '+have.get(t).toLocaleString()}))))]);
       theme.value=have.has(prefs.theme)?prefs.theme:'';
-      const level=select([['-600','Much easier'],['-300','Easier'],['0','My level'],['300','Harder'],['600','Much harder']],prefs.level||'0',act(()=>{remember();return load();}));
-      const auto=h('input',{type:'checkbox',checked:!!prefs.auto,onchange:act(remember)});
+      const level=select([['-600','Much easier'],['-300','Easier'],['0','My level'],...(set?.level===100?[['100','A little above my level']]:[]),['300','Harder'],['600','Much harder']],prefs.level||'0',act(()=>{remember();return load();}));
+      const auto=h('input',{type:'checkbox',checked:!!prefs.auto,onchange:act(async()=>{state.prefs.puzzles={...state.prefs.puzzles,auto:auto.checked};await ctx.savePrefs();})});
       async function remember(){state.prefs.puzzles={theme:theme.value,level:level.value,auto:auto.checked};await ctx.savePrefs();}
       const themesBox=h('div.theme-table');
       let puzzle=null,game=null,step=0,failed=false,done=false,hinted=false,ticket=0,retrying=false,pending;

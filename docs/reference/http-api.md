@@ -221,6 +221,17 @@ refused with `403`.
 | `POST` | `/api/backup/restore`, `/api/backup/upload` | check a backup for the next launch — `{name}`, or the zip itself as `application/zip` |
 | `DELETE` | `/api/backup/restore` | cancel a waiting restore |
 | `GET` / `POST` | `/api/me/index` | your games not in the opening tree yet / add them |
+| `GET` | `/api/setup` | what is ready: engine, puzzles, database, position search, account |
+| `GET` / `POST` | `/api/setup/engine`, `/api/setup/engine/check` | the engine's version and download / install the latest, or only look for one |
+| `GET` / `POST` | `/api/setup/base` | databases in the Downloads folder, and progress / unpack and attach `{path}` |
+| `GET` / `PUT` | `/api/plan` | where points go, ratings, suggestions / `{target, minutes, tournament, weekly_games, declined}` |
+| `GET` / `POST` | `/api/plan/read` | have Stockfish read slow games that carry no evaluations |
+| `POST` / `DELETE` | `/api/plan/rating` | an over-the-board rating — `{rating, kind, day}` / `day`, `kind` |
+| `GET` / `POST` / `DELETE` | `/api/plan/session` | the session under way / start one `{minutes}` / stop it |
+| `POST` | `/api/plan/session/next` | the next exercise |
+| `GET` | `/api/concepts`, `/api/concepts/item` | the sets and what is due / one position, by `id` |
+| `POST` | `/api/concepts/result`, `/api/concepts/make` | `{id, won}` / make a set from `{collection}` |
+| `DELETE` | `/api/concepts/<id>` | remove a set; the study stays |
 | `GET` / `POST` | `/api/me/endgames` | endgame results — `{id, won, moves}` |
 | `GET` | `/api/suggest` | field suggestions — `kind`, `q`, and `collection` for players |
 | `GET` | `/api/find` | everything matching `q` |

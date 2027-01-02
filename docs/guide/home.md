@@ -4,22 +4,20 @@ Caissa opens on **Today**, under **Home**.
 
 ## Today
 
-The first card is your plan for the day. Each goal has a button that takes you to the work, and
-work is counted wherever you do it: puzzles, repertoire lines, endgames, games reviewed, mistakes
-replayed and blindfold exercises.
+Three cards at the top lead to what people open Caissa for:
 
-**Set goals** changes the number for each kind (0 removes it) and the rules of your streak:
+- **Review my games**: your latest games, and puzzles made from your own mistakes.
+- **Work on openings**: repertoire lines that are due, your opening tree, and gaps in your repertoire.
+- **Study**: [concepts](training-plan.md#concepts), your lichess studies and your books.
+
+Under them, **Train today** builds a session from your weak spots. Say how long you have and choose
+**Start training**. See [Setting up and training](training-plan.md).
+
+The daily goals below it each have a button that takes you to the work, and work is counted wherever you
+do it. **Set goals** changes the number for each kind (0 removes it) and the rules of your streak:
 
 - a day counts when you do *anything* on the plan, or only when you finish *all* of it
 - you can allow yourself zero to three days off in any seven without losing the streak
-
-**Path to master** has five stages, from Foundations to Master. Each lists practice milestones, such
-as a puzzle rating, a number of endgames beaten or repertoire lines learned, and suggests a daily
-plan. Leave it on *Follow my progress* or choose the stage yourself. The path measures practice
-done in Caissa. It is not an estimate of your playing strength.
-
-**Up next** collects whatever is waiting: due lines, missed puzzles, and puzzles from your games.
-**Your latest games** opens each one ready to review.
 
 ## Your week
 
@@ -45,8 +43,12 @@ top. Click an opening to walk it in [your own tree](explorer.md).
 Accuracy needs games that carry evaluations. Lichess games you analysed there bring them along. For
 others, use **Analyse this game** on the analysis board and save.
 
-## Help and the tour
+## Help and the tours
 
-**Home → Help** describes every page and has a search box. **Show me** points at the real buttons on
-that page, and **Take the whole tour** goes through all of them. Press `⌘K` or `Ctrl+K` anywhere to
-find a player, opening, collection, game, book or page.
+The first time you open Caissa it offers a short tour of five stops. After that, each page offers a tour of
+its own the first time you visit. Choosing **Not now** on the first one switches the others off too.
+
+**?** in the top bar opens help for the page you are on, beside your work. It follows you from page to
+page until you close it. **Home → Help** describes every page and has a search box, and **Tour every page**
+goes through all of them. Press `⌘K` or `Ctrl+K` anywhere to find a player, opening, collection, game,
+book or page.

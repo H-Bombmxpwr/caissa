@@ -9,7 +9,7 @@
 Your games, on your disk, as ordinary PGN. Analysed by a bundled Stockfish,
 explored move by move, drilled as a repertoire, and studied blindfold.
 
-Open **Player lab** for evidence-backed player reports, opponent preparation,
+Open **Scout a player** for evidence-backed player reports, opponent preparation,
 clock patterns, and scheduled practice from saved mistakes. See the
 [Player lab guide](docs/guide/player-lab.md) for data requirements and limitations.
 

@@ -27,10 +27,11 @@ want your lichess studies? [Your lichess account](guide/lichess.md)
 
 ## Guide
 
-- [Player lab](guide/player-lab.md) — player reports, opponent preparation and retests
+- [Scout a player](guide/player-lab.md) — player reports, opponent preparation and retests
 
 - [Getting started](guide/getting-started.md) — install, run, and where your library lives
-- [Home](guide/home.md) — daily goals, streak, path to master, progress charts, help
+- [Home](guide/home.md) — where to go, daily goals, streak, progress charts, help
+- [Setting up and training](guide/training-plan.md) — engine, puzzles and a master database; the plan, sessions and concepts
 - [The game database](guide/database.md) — collections, searching, sorting, deleting
 - [Importing games](guide/importing.md) — PGN, archives, online accounts, ChessBase
 - [A master's games](guide/master-games.md) — one player, one opening, ready to study
@@ -65,6 +66,7 @@ want your lichess studies? [Your lichess account](guide/lichess.md)
 
 guide/getting-started
 guide/home
+guide/training-plan
 guide/database
 guide/player-lab
 guide/importing

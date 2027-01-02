@@ -109,8 +109,8 @@ the surviving parent. Choose **Save changes** to persist the edit.
   or end of the current line. Typing fields retain their normal keyboard behavior.
 - White and Black share a score-sheet row even when a move has a comment. Turn
   **Score sheet rows** off for compact prose notation. Variations have labelled,
-  collapsible branches; deeper branches start collapsed. **Expand variations** and
-  **Collapse variations** control the whole tree. Select an alternative and use
+  collapsible branches; deeper branches start collapsed. **Expand all** and
+  **Collapse all** control the whole tree. Select an alternative and use
   **Make main line** to promote it without losing the previous continuation.
 - PGN `[%cal]` arrows and `[%csl]` circles appear on their position and as colored
   square/arrow labels beneath the move. Evaluations appear once as score badges.
@@ -137,7 +137,7 @@ the surviving parent. Choose **Save changes** to persist the edit.
 
 ## Understanding folders and example games
 
-**Study folders** displays a nested tree. Top-level folders contain indented
+**Studies** displays a nested tree. Top-level folders contain indented
 subfolders and collection entries, each showing its kind and count. Use the disclosure
 arrows or **Expand all / Collapse all**. **Unfiled collections** are outside study
 folders, at library level. Repertoires are a separate practice library. The collapsed
@@ -207,16 +207,16 @@ search the whole position index, not just the initially displayed examples.
 - **Sorting** covers recently added, newest and oldest played, tournament date
   (`EventDate`, falling back to the game date), tournament name, tournament and round,
   highest rated, White, Black, result, ECO, opening, annotator, and longest games.
-- **Study folders → Collections** can delete a collection, with the choice of whether its
+- **Studies → Collections** can delete a collection, with the choice of whether its
   PGN files go with it. A collection you delete stays deleted; only an empty library is
   given a starter one.
-- **Import & sync → Recent imports → Undo import** removes only games newly
+- **Add games → Recent imports → Undo import** removes only games newly
   added by that batch. Existing duplicates survive. History persists across restarts;
   partially completed archive imports can also be undone. Imports made before this
   feature have no batch history: use collection/date filters for those.
 - Games are read for **Position search** by themselves unless you switch that off. The whole
   game is read, endgame included.
-- **Study folders → Delete** removes a folder and everything nested inside it. The
+- **Studies → Delete** removes a folder and everything nested inside it. The
   collections filed there are only released, never deleted: their games and PGN files
   stay in the library. On disk Caissa takes back the `study.json` manifest it wrote and
   the directories it created; a directory holding files you put there yourself is left
@@ -234,7 +234,7 @@ search the whole position index, not just the initially displayed examples.
 - The analysis board opens in tabs. **＋** adds one, and opening a game from the database
   or from **Master games** puts it on its own tab rather than displacing your work. Each
   tab keeps its own game and its own panel arrangement.
-- **Panels** chooses which of Notation, Stockfish, Game tags, Position context, Endgame
+- **Panels** chooses which of Notation, Engine, Game tags, Position context, Endgame
   tablebase, Books and Opening book a board shows. The arrows in a panel's head reorder it or send it across to the
   other column, the grip along its bottom edge sets its height, and the divider between the
   two columns sets their widths. Only one arrangement is remembered for new tabs: the tab
@@ -305,7 +305,7 @@ and cached, so the readings never slow the search.
 - Drag the board's lower-right corner to resize it. **Copy FEN** sits under the board;
   **Reset board** and **Board editor** are in the ⋯ beside Save game. Editing starts a new study;
   save it to keep it. Blindfold controls belong to the trainer.
-- **Analyze / Live analysis** runs continuous Stockfish search. Lines and depth update
+- **Analyze this position / Live analysis** runs continuous Stockfish search. Lines and depth update
   without replacing them with a thinking message. Toggle **Best move arrows** and
   **Color variations** separately. CPU is measured with 100% representing one core;
   memory is the engine process's resident memory, not its configured hash size.
@@ -370,7 +370,7 @@ covering every subdivision inside it, so `B90` through `B99` finds `B90a` as wel
 
 ### Rename a collection
 
-**Study folders → All collections →** the row's ⋯ **→ Rename.** The folder holding the collection's
+**Studies → All collections →** the row's ⋯ **→ Rename.** The folder holding the collection's
 PGN is renamed with it and the games' stored paths are rewritten, so the games
 stay readable; the study folder manifest is rewritten too. A name another
 collection already uses is refused.

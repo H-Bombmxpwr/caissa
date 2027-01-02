@@ -21,9 +21,9 @@ tab carries a green dot so you can see the connection without opening the tab.
 
 Being connected also changes what the rest of Caissa asks you for:
 
-- **Import & sync → Fetch any player’s games** fills in your username and stops asking for a
+- **Add games → Another player’s games** fills in your username and stops asking for a
   token at all — it says which account it will import as and uses the stored token.
-- **Player lab → My prep** fills in your username the same way.
+- **Scout a player → My prep** fills in your username the same way.
 - Anywhere a lichess username is wanted, it is already filled in; typing over it is
   always allowed, and what you type is kept.
 
@@ -39,7 +39,7 @@ Being connected also changes what the rest of Caissa asks you for:
 
 ## All your studies at once
 
-**My lichess studies**, on **Import & sync** and **Study folders**, brings in every study on your
+**My lichess studies**, on **Games → Studies**, brings in every study on your
 account, private and unlisted ones included. If the account is not connected yet, the same card
 takes the token. Each study becomes its own collection, filed in a **Lichess studies** folder, and a
 chapter opens from the side its author chose.
@@ -85,7 +85,7 @@ syncing, waiting or in trouble. Open it to see games and studies separately, and
 says **Games not syncing**, the account is connected but nothing fetches its games: choose **Keep my games
 up to date** there.
 
-**Import & sync → My accounts** saves any lichess or chess.com account by name. For
+**Add games → My accounts** saves any lichess or chess.com account by name. For
 lichess, Caissa offers to connect your account first: your own games then arrive at up to 60 a second
 instead of 25. **Import without connecting** skips that. The first sync brings in the games you ask for, every later one only what was played
 since, and it can run by itself while Caissa is open. Each account shows when it last synced
@@ -115,7 +115,7 @@ been played since it last looked, and files the answer.
 >
 > The window starts from the moment you enable it. Pulling in a decade of blitz because
 > somebody ticked a box is not a welcome surprise, so history stays a deliberate act —
-> use **Import & sync → Fetch any player’s games** for that.
+> use **Add games → Another player’s games** for that.
 
 Three details worth knowing:
 
@@ -124,7 +124,7 @@ Three details worth knowing:
   game id.
 - **A failed check does not move the window forward.** If your connection drops, the next
   check asks for the same period again rather than skipping it.
-- **Every run is an undoable batch**, listed under **Import & sync → Recent imports** as
+- **Every run is an undoable batch**, listed under **Add games → Recent imports** as
   "Auto-import from lichess", so a run that brought in something you did not want can be
   taken back like any other import.
 
@@ -133,7 +133,7 @@ closes. It never runs without a connected account.
 
 ## Importing your games
 
-**Import & sync → Fetch any player’s games** takes a username and a maximum, or tick **Import
+**Add games → Another player’s games** takes a username and a maximum, or tick **Import
 every game on the account** for the lot. There is no ceiling on that: the export is
 streamed and written in batches rather than held in memory, progress is reported in the
 corner of the window, and the whole thing is one undoable batch. An active account can be

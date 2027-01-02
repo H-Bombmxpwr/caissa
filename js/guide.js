@@ -5,20 +5,25 @@
   // id, page, title, what it is for, things to know, and the stops of its tour:
   // [selector, title, text]. A stop whose target is not on the page is skipped.
   const TOPICS=[
-    {id:'home',view:'home',title:'Today',about:'Your plan for the day, your streak, and the path to master.',
-      tips:['Set goals decides what counts each day and how many days off your streak allows.','Work is counted as you do it, on any page.','The path lists practice milestones. It is a training plan, not a rating estimate.','Your week compares results, ratings and practice with the week before, and names your costliest opening and weakest puzzle theme.'],
-      steps:[['.group-nav','Four places','Home is your day. Games is your library. Analysis is where you study. Train is where you practise.'],
-        ['.today-card','Today’s plan','Each goal has a button that takes you straight to the work. Progress is counted for you.'],
+    {id:'home',view:'home',title:'Today',about:'The three places people go most, and today’s training under them.',
+      tips:['Set goals decides what counts each day and how many days off your streak allows.','Work is counted as you do it, on any page.','Start training builds a session from your weak spots. Training plan shows how it chooses.','Your week compares results, ratings and practice with the week before, and names your costliest opening and weakest puzzle theme.'],
+      steps:[['.doors','Where to?','Review a game, work on your openings, or study. Each button goes straight to the work that is waiting.'],
+        ['.today-card','Train today','Choose how long you have and start, or pick a goal. Progress is counted for you.'],
         ['.streak-card','Your streak','Every active day fills a square. You choose how many days off it allows.'],
         ['.week-card','Your week','Results, rating and practice beside the week before, with the opening and the puzzle theme that cost you most.'],
-        ['.path-stops','Path to master','Five stages with practice milestones. Click any stage to see what it asks for.'],
         ['.account-chip','Your account','Your linked account and whether its games are up to date, on every page. Open it to sync now.'],
         ['.topbar-find','Find anything','Press ⌘K or Ctrl+K on any page to jump to a player, opening, collection, game or page.']]},
-    {id:'imports',view:'imports',title:'Import & sync',about:'Bring in your games from lichess, chess.com or PGN files, and your lichess studies.',
-      tips:['An account you add here keeps its new games arriving.','Drop a PGN file anywhere in the window to import it.','With lichess connected, every study arrives at once, private ones too.','Undo an import from the import history.'],
-      steps:[['.sync-card','Your accounts','Add your lichess or chess.com name once. Only new games are downloaded after that.'],
-        ['.study-sync','Your lichess studies','Connect lichess and bring in every study, including private ones. Chapters you edit here are never overwritten.']]},
-    {id:'database',view:'database',title:'Database',about:'Every game you have, with filters, sorting and tools for many games at once.',
+    {id:'setup',view:'setup',title:'Set up',about:'What Caissa needs to be at its best, and one button to get each piece.',
+      tips:['Every step is optional.','Stockfish comes with the app. Updates come straight from its authors and are checked before they are used.','The master games database has its own licence, so you download that file yourself. Caissa finds it in your Downloads folder and does the rest.'],
+      steps:[['.setup-list','One list','A tick means it is ready. Anything else has a button beside it. Come back here from Settings or Help.']]},
+    {id:'plan',view:'plan',title:'Training plan',about:'Where your slow games lose points, and sessions built to win them back.',
+      tips:['It reads your rapid, classical and tournament games. Blitz and bullet are left out.','The bars show winning chances given away per game. They are not a rating estimate.','Add your rating after each tournament to see it move towards your goal.','A session can be stopped at any time. What you did still counts.'],
+      steps:[['.points-card','Where your points go','The longest bar costs you most. Sessions start there.'],['.start-card','Start training','Say how many minutes you have. A bar at the top then takes you from one exercise to the next.'],
+        ['.otb-card','Your real rating','Type it in after each event and set the number you are aiming for.'],['.slow-card','Slow games','Long games, reviewed afterwards, teach the most. Type in your score sheets here.'],['.path-stops','Path to master','Five stages with practice milestones. Click any stage to see what it asks for.']]},
+    {id:'imports',view:'imports',title:'Add games',about:'Bring in your games from lichess, chess.com or PGN files.',
+      tips:['An account you add here keeps its new games arriving.','Drop a PGN file anywhere in the window to import it.','Your lichess studies are on the Studies page.','Undo an import from the import history.'],
+      steps:[['.sync-card','Your accounts','Add your lichess or chess.com name once. Only new games are downloaded after that.']]},
+    {id:'database',view:'database',title:'All games',about:'Every game you have, with filters, sorting and tools for many games at once.',
       tips:['Click a column heading to sort.','Shift-click selects a range; ⌘ or Ctrl-click adds one game.','Double-click a game, or press Enter, to open it.','Filters suggest names as you type.'],
       steps:[['.games','Your games','Double-click a game to open it. Click a heading to sort. Select several to tag, file, export or delete them together.'],
         ['.library-aside','Preview','The selected game plays here without leaving the list.']]},
@@ -43,7 +48,7 @@
     {id:'repertoire',view:'repertoire',title:'Repertoire',about:'The lines you mean to play, drilled on a schedule until they stick.',
       tips:['Add lines from the analysis board or from a master’s games.','A clean run comes back later each time; a miss comes back tomorrow.','Gaps lists replies you have met, or are likely to meet, that no line of yours answers.'],
       steps:[['.page-heading','Your repertoire','Lines you save appear here. Drill due lines plays the opponent for you and checks your answers. Once you have lines, Gaps lists the replies they do not cover.']]},
-    {id:'scouting',view:'scouting',title:'Player lab',about:'A report on any player: what they open with, where they lose, and what to play against them.',
+    {id:'scouting',view:'scouting',title:'Scout a player',about:'A report on any player: what they open with, where they lose, and what to play against them.',
       tips:['Fetch an opponent’s latest games straight from lichess or chess.com.','The game plan at the top says what to expect with each colour.','Print prep sheet gives you one page to take along.'],
       steps:[['.desk-body .filters','Prepare for someone','Enter a name, choose where their games come from, and build the report. It starts with a game plan for each colour.']]},
     {id:'books',view:'books',title:'Books',about:'Your chess PDFs, with notes, saved positions and a board beside the page.',
@@ -52,6 +57,9 @@
     {id:'tactics',view:'tactics',title:'Puzzles',about:'Rated puzzles at your level, positions from your own games, and a race against the clock.',
       tips:['N or Space goes to the next puzzle once this one is done.','A missed puzzle comes back when you choose Retry.','From my games finds moments where one move was clearly best and you played another.'],
       steps:[['.desk-body > .section-tabs','Three ways to solve','Rated puzzles match your level. From my games uses your own mistakes. Puzzle Rush is as many as you can before three misses.']]},
+    {id:'concepts',view:'concepts',title:'Concepts',about:'Positions from your own studies, grouped by the idea they teach.',
+      tips:['Make a set from any study. The study itself is not changed.','Solved positions come back after 3, 9 and 27 days, and missed ones the next day.','If your move is as good as the answer, Caissa says so and asks you to look for the one that shows the idea.'],
+      steps:[['.page-heading','Ideas, one at a time','Each card is one idea with a few positions. Solve them, read why, and they come back until they stick.']]},
     {id:'endgames',view:'endgames',title:'Endgames',about:'The endings every strong player knows, played against perfect defence.',
       tips:['Every move is checked against the tablebase, so you hear about a slip at once.','A draw counts once you have held it for 15 moves.','A run with a hint or a taken-back slip does not count as solved.'],
       steps:[['.endgame-list','Twenty-one endings','From the first mates to queen against rook. A tick means you did it without help.']]},
@@ -59,17 +67,24 @@
       tips:['Each time control has its own rating line.','Accuracy needs games with evaluations.','Click an opening to walk it in your tree.'],
       steps:[['.page-heading','How you are getting on','Ratings, accuracy by month and results by opening, from the games in your library.']]},
     {id:'training',view:'training',title:'Blindfold',about:'Seven levels of seeing the board without looking at it.',tips:['Hold Space to peek. Peeks are counted.'],steps:[]},
-    {id:'computer',view:'computer',title:'Play computer',about:'A game against Stockfish at eleven levels.',tips:['Levels are practice settings, not ratings.','Play from here, on the analysis board or in the opening explorer, starts a game from that position.','Analyze game takes it to the analysis board.'],steps:[]},
-    {id:'studies',view:'studies',title:'Study folders',about:'Collections filed into folders, for keeping preparation tidy.',tips:['Lichess studies are filed in a folder of their own.','Every collection exports as one PGN.'],steps:[]},
+    {id:'computer',view:'computer',title:'Play computer',about:'A game against Stockfish at eleven levels.',tips:['Levels are practice settings, not ratings.','Play from here, on the analysis board or in the opening explorer, starts a game from that position.','Analyze game takes it to the analysis board.'],steps:[['.computer-grid .section-stack','Set up a game','Choose a level and a side, then New game. Everything about the game is kept here.']]},
+    {id:'studies',view:'studies',title:'Studies',about:'Your lichess studies, and folders for keeping preparation tidy.',tips:['With lichess connected, every study arrives at once, private ones too.','Chapters you edit here are never overwritten.','Every collection exports as one PGN.'],
+      steps:[['.study-sync','Your lichess studies','Connect lichess and bring in every study, including private ones. Chapters you edit here are never overwritten.']]},
     {id:'settings',view:'settings',title:'Settings',about:'Boards, pieces, sound, dark theme, accounts and where your library lives.',tips:['Library & storage makes a backup of everything in one file, and restores it.'],steps:[]}];
   const KEYS=[['⌘K / Ctrl+K','Find anything'],['← →','Previous and next move'],['↑ ↓','Previous and next variation, or choose a move in the explorer'],['L','Engine on or off (analysis board)'],['F','Flip the board'],['N or Space','Next puzzle'],['Enter','Open the selected game'],['Esc','Close a dialog, menu or the tour']];
+  // The first tour is only this: enough to find the way. Each page explains itself later.
+  const INTRO=[['.group-nav','Four places','Home is your day. Games is your library. Analysis is where you study. Train is where you practise.'],
+    ['.doors','Start here','Review a game, work on your openings, or study. Each button goes straight to the work that is waiting.'],
+    ['.today-card','Train today','Say how long you have, and Caissa picks exercises for your weak spots.'],
+    ['.topbar-find','Find anything','Press ⌘K or Ctrl+K on any page to jump to a player, opening, collection, game or page.'],
+    ['.topbar-help','Help, wherever you are','This opens help for the page you are on, beside your work. Pages offer a short tour the first time you visit.']];
   let ctx=null,running=null;
 
   /* ---------- the tour ---------- */
   async function tour(_,only){
     if(running)running.close();
     const {h,go,state,savePrefs}=ctx;
-    const topics=only?[TOPICS.find(t=>t.id===only)]:TOPICS.filter(t=>t.steps.length);
+    const home=TOPICS[0],topics=only==='all'?TOPICS.filter(t=>t.steps.length):only?[TOPICS.find(t=>t.id===only)]:[{...home,title:'Caissa',steps:INTRO}];
     const stops=topics.flatMap(t=>t.steps.map(([target,title,text])=>({topic:t,target,title,text})));
     let at=-1,ticket=0,closed=false;const back=document.activeElement;
     const spot=h('div.tour-spot',{'aria-hidden':'true'}),card=h('section.tour-card',{role:'dialog','aria-label':'Tour of Caissa',tabindex:'-1'});
@@ -94,13 +109,13 @@
       at=index;const last=at===stops.length-1;
       el.scrollIntoView({block:'center',behavior:'instant'});
       card.replaceChildren(h('div.tour-count.muted',{text:stop.topic.title+' · '+(at+1)+' of '+stops.length}),h('h2',{text:stop.title}),h('p',{text:stop.text}),
-        h('div.toolbar',[ctx.button(only?'Close':'Skip the tour',()=>close('done'),'quiet'),h('span.action-gap'),...(at?[ctx.button('Back',()=>show(at-1,-1))]:[]),ctx.button(last?'Finish':'Next',()=>show(at+1,1),'primary')]));
+        h('div.toolbar',[ctx.button(only&&only!=='all'?'Close':'Skip the tour',()=>close('done'),'quiet'),h('span.action-gap'),...(at?[ctx.button('Back',()=>show(at-1,-1))]:[]),ctx.button(last?'Finish':'Next',()=>show(at+1,1),'primary')]));
       place();requestAnimationFrame(place);card.querySelector('.primary').focus({preventScroll:true});
     }
     const keys=e=>{if(document.querySelector('dialog[open]'))return;
       if(e.key==='Escape'){e.preventDefault();close('done');}else if(e.key==='ArrowRight'){e.preventDefault();e.stopPropagation();show(at+1,1);}else if(e.key==='ArrowLeft'){e.preventDefault();e.stopPropagation();show(at-1,-1);}};
     function close(why){if(closed)return;closed=true;running=null;spot.remove();card.remove();document.removeEventListener('keydown',keys,true);removeEventListener('resize',place);removeEventListener('scroll',place,true);
-      if(why&&!only&&state.prefs.tour!=='done'){state.prefs.tour='done';savePrefs().catch(()=>{});document.querySelector('.welcome')?.remove();}
+      if(why&&(!only||only==='all')&&state.prefs.tour!=='done'){state.prefs.tour='done';savePrefs().catch(()=>{});const w=document.querySelector('.welcome');if(w?.dataset.left==='0')w.remove();else w?.querySelectorAll('button').forEach(b=>{if(b.textContent==='Show me around')b.remove();});}
       if(back?.isConnected)back.focus();}
     document.addEventListener('keydown',keys,true);addEventListener('resize',place);addEventListener('scroll',place,true);
     running={close};
@@ -120,7 +135,38 @@
         ...(!found.length&&!keys.length?[ctx.empty('Nothing matches that','Try a shorter word, or the name of a page.')]:[]));
     }
     search.addEventListener('input',draw);
-    content.append(heading('How everything works','Help','What each page does, with a tour that points at the real buttons.',[button('Take the whole tour',()=>tour(),'primary')]),h('div.help-search',[search]),list);draw();
+    content.append(heading('How everything works','Help','What each page does, with a tour that points at the real buttons.',[button('Take the short tour',()=>tour(),'primary'),button('Tour every page',()=>tour(null,'all')),button('Set up Caissa',()=>go('setup'))]),h('div.help-search',[search]),list);draw();
+  }
+
+  /* ---------- help beside the work ---------- */
+  let panel=null,offering=null;
+  const topicOf=view=>TOPICS.find(t=>t.view===view);
+  function fillPanel(){
+    const {h,button,go,state}=ctx,t=topicOf(state.view)||TOPICS[0];
+    panel.replaceChildren(h('div.help-panel-head',[h('h2',{text:t.title}),h('button.dialog-close',{type:'button','aria-label':'Close help',text:'×',onclick:()=>toggle(false)})]),
+      h('p',{text:t.about}),...(t.steps.length?[h('div.toolbar',[button('Show me on the page',()=>{if(innerWidth<1100)toggle(false);return tour(null,t.id);},'primary')])]:[]),
+      h('h3',{text:'Good to know'}),h('ul',t.tips.map(text=>h('li',{text}))),
+      h('h3',{text:'Keyboard'}),h('dl.help-keys',KEYS.filter(([k])=>t.id==='analysis'||/K|Esc/.test(k)||t.id==='tactics'&&/Next|N or/.test(k)).flatMap(([k,text])=>[h('dt',[h('kbd',{text:k})]),h('dd',{text})])),
+      h('div.toolbar.help-panel-foot',[button('All help',()=>go('help'),'quiet'),button('Short tour of Caissa',()=>{if(innerWidth<1100)toggle(false);return tour();},'quiet')]));
+  }
+  function toggle(on=!panel){
+    const b=document.querySelector('.topbar-help');
+    if(on&&!panel){panel=App.h('aside.help-panel',{id:'help-panel','aria-label':'Help for this page'});document.body.append(panel);fillPanel();panel.querySelector('.dialog-close').focus();}
+    else if(!on&&panel){const held=panel.contains(document.activeElement);panel.remove();panel=null;if(held)b?.focus();}
+    document.body.classList.toggle('help-open',!!panel);b?.setAttribute('aria-expanded',String(!!panel));
+    // Boards size themselves to the room they have, which has just changed.
+    dispatchEvent(new Event('resize'));
+  }
+  const helpButton=()=>App.h('button.topbar-help',{type:'button','aria-label':'Help for this page','aria-expanded':'false','aria-controls':'help-panel',title:'Help for this page',text:'?',onclick:()=>toggle()});
+  // A page offers its own tour the first time it is opened, once the short tour is behind you.
+  function arrived(view){
+    if(!ctx)return;const {h,button,state,savePrefs}=ctx;if(panel)fillPanel();
+    const seen=state.prefs.seen||{},mark=v=>{state.prefs.seen={...state.prefs.seen,[v]:1};savePrefs().catch(()=>{});};
+    if(offering&&offering!==view){mark(offering);offering=null;}
+    const t=topicOf(view);if(state.prefs.tour!=='done'||running||seen[view]||!t?.steps.length||['home','help','setup'].includes(view)||document.querySelector('.session-bar:not([hidden])'))return;
+    offering=view;const done=()=>{offering=null;mark(view);strip.remove();};
+    const strip=h('div.page-offer',{role:'note'},[h('span',{text:'New to '+t.title+'? '+t.about}),h('div.toolbar',[button('Show me around',()=>{done();return tour(null,t.id);}),button('No thanks',done,'quiet')])]);
+    document.querySelector('.desk-body')?.prepend(strip);
   }
 
   /* ---------- find anything ---------- */
@@ -159,6 +205,7 @@
       else if(e.key==='Enter'){e.preventDefault();run(at);}});
     document.body.append(dialog);dialog.showModal();input.focus();look();
   }
-  window.Guide={TOPICS,tour,help,find,
-    init(value){ctx=value;document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='k'){e.preventDefault();if(running)running.close();find();}});}};
+  window.Guide={TOPICS,INTRO,tour,help,find,helpButton,arrived,toggle,
+    init(value){ctx=value;document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='k'){e.preventDefault();if(running)running.close();find();}
+      else if(e.key==='Escape'&&panel&&!running&&!document.querySelector('dialog[open]')&&panel.contains(document.activeElement))toggle(false);});}};
 })();

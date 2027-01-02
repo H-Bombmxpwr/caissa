@@ -1,9 +1,11 @@
 /* A computer game persists when visiting other sections, independently of analysis tabs. */
 window.ComputerPlay=(function(){
   'use strict';
-  let start=Chess.DEFAULT_FEN,game=new Chess(),side='w',level=5,started=false,result='*',revision=0,request=0;
+  let start=Chess.DEFAULT_FEN,game=new Chess(),side='w',level=5,started=false,result='*',revision=0,request=0,counts=false;
   const positions=[],same=fen=>fen.split(' ').slice(0,4).join(' ');
-  function begin(fen,as,strength){
+  // `training` is a position the plan asked to be won, so winning it counts for the day.
+  function begin(fen,as,strength,training){
+    counts=!!training;
     ++request;start=fen||Chess.DEFAULT_FEN;game=new Chess(start);positions.splice(0,positions.length,same(game.fen()));
     side=as==='random'?(Math.random()<.5?'w':'b'):as;level=strength;result='*';revision++;started=true;
   }
@@ -18,7 +20,7 @@ window.ComputerPlay=(function(){
     const colour=select([['w','White'],['b','Black'],['random','Random']],side);
     const retry=button('Retry computer move',think);retry.hidden=true;
     const origin=h('p.muted',{text:'Started from a position you chose.'});
-    const restart=(fen,as)=>{if(started&&game.history.length&&result==='*'&&!confirm('Start a new game? Save this game first if you want to keep it.'))return;busy=false;begin(fen,as,Number(difficulty.value));b.setOrientation(side);render();think();};
+    const restart=(fen,as)=>{if(started&&game.history.length&&result==='*'&&!confirm('Start a new game? Save this game first if you want to keep it.'))return;busy=false;begin(fen,as,Number(difficulty.value),counts&&fen===start);b.setOrientation(side);render();think();};
     const again=button('Same position again',()=>restart(start,side));
     function pgn(){return '[Event "Computer practice"]\n[Date "'+new Date().toISOString().slice(0,10).replace(/-/g,'.')+'"]\n[White "'+(side==='w'?'You':'Stockfish level '+level)+'"]\n[Black "'+(side==='b'?'You':'Stockfish level '+level)+'"]\n[Result "'+result+'"]\n'+(start===Chess.DEFAULT_FEN?'':'[SetUp "1"]\n[FEN "'+start+'"]\n')+'\n'+numbered().join(' ')+' '+result;}
     function render(){
@@ -33,6 +35,7 @@ window.ComputerPlay=(function(){
     function finish(){
       if(game.isCheckmate())result=game.turnColor()==='w'?'0-1':'1-0';
       else if(game.isDraw()||positions.filter(f=>f===game.fen().split(' ').slice(0,4).join(' ')).length>=3)result='1/2-1/2';
+      if(counts&&result===(side==='w'?'1-0':'0-1')){counts=false;api('me/did',{kind:'wins'}).then(()=>App.toast('Won. That counts for today.')).catch(()=>{});}
     }
     function record(move){if(!move)throw new Error('That move is not legal.');positions.push(game.fen().split(' ').slice(0,4).join(' '));revision++;finish();render();}
     function play(move){if(!started||busy||result!=='*'||game.turnColor()!==side)return;try{record(game.move(move));think();}catch(err){App.toast(err.message);}}

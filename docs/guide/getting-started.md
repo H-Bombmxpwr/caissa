@@ -2,7 +2,7 @@
 
 ## Install and run
 
-Fetch the engine first. It is about 80 MB and is deliberately not stored in git:
+The built app comes with Stockfish. Running from source, fetch it first. It is about 80 MB and is deliberately not stored in git:
 
 ```powershell
 py tools\fetch_stockfish.py
@@ -52,6 +52,8 @@ library/
   studies/            study folders, with a study.json manifest each
   books/              PDFs you have added
   master-archives/    player archives already downloaded; safe to delete
+  packs/              concept sets
+  engine/             a newer Stockfish, if you updated it in the app
   backups/            backups you have made
 ```
 
@@ -82,10 +84,13 @@ reference databases. Copy those PGN files into `reference/` yourself.
 
 ## Your first session
 
-1. **Import something.** Go to **Games → Import & sync** and either choose a PGN file or paste
+Caissa opens on **Today** with **Get started**, which leads to [Set up](training-plan.md). To find your way
+round by hand instead:
+
+1. **Import something.** Go to **Games → Add games** and either choose a PGN file or paste
    one in. Name the collection first — it is required, because an unnamed pile of games
    is what makes a database hard to use later.
-2. **Look at the list.** The **Database** module shows what you imported. Sort it,
+2. **Look at the list.** **All games** shows what you imported. Sort it,
    search it, and use **Filters** for anything more specific than the search box.
 3. **Open a game.** Double-click a row. The analysis board opens with the moves, the
    engine panel and the context tabs.
@@ -101,18 +106,20 @@ The bar at the top has four sections, **Home**, **Games**, **Analysis** and **Tr
 
 | Page | What it is for |
 | --- | --- |
-| **Today** | your daily plan, streak and path to master |
+| **Today** | review your games, work on openings, study, and today's training |
+| **Training plan** | where your slow games lose points, and sessions to win them back |
 | **Progress** | rating, accuracy and results over time |
-| **Help** | what every page does, and the guided tour |
-| **Database** | every game, with search, filters, sorting and tools for many games at once |
+| **Help** | what every page does, and the guided tours |
+| **All games** | every game, with search, filters, sorting and tools for many games at once |
 | **Analysis board** | one game at a time: moves, engine, notes, context, panels |
 | **Repertoire** | your opening lines, and the drills that rehearse them |
 | **Master games** | one master's games in one opening, and large reference databases |
 | **Opening explorer** | your own opening tree, any player's, or a reference database |
-| **Player lab** | a report on any player, with a game plan against them |
-| **Import & sync** | accounts that stay up to date, PGN, archives, URLs, lichess studies |
-| **Study folders** | organising collections into folders on disk |
+| **Scout a player** | a report on any player, with a game plan against them |
+| **Add games** | accounts that stay up to date, other players' games, PGN, archives and web addresses |
+| **Studies** | your lichess studies, and folders on disk for your collections |
 | **Puzzles** | rated lichess puzzles, puzzles from your own games, and Puzzle Rush |
+| **Concepts** | positions from your studies, grouped by the idea they teach |
 | **Endgames** | essential endings played against perfect defence |
 | **Books** | your PDFs, with a board and notes beside the page |
 | **Blindfold** | the seven-level visualisation trainer |
@@ -125,7 +132,7 @@ opening book, your PDFs, and every blindfold exercise. Only these need the netwo
 each says so when it cannot reach it:
 
 - importing or syncing from lichess or chess.com
-- downloading the puzzle set (once; solving is offline)
+- downloading the puzzle set (once; solving is offline), a newer Stockfish or the master games database
 - fetching a master's games
 - the online opening explorer (Masters and rated games)
 - the seven-piece endgame tablebase

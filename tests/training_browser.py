@@ -108,10 +108,11 @@ with tempfile.TemporaryDirectory(prefix='caissa-training-') as data:
             page.locator('.goal[data-kind=puzzles]', has_text='0 of 3').wait_for()
 
             # ---- the tour reaches every stop it promises, and is offered once
-            click('Start the tour')
+            go('help')
+            click('Tour every page')
             page.wait_for_selector('.tour-card h2')
             seen = []
-            for _ in range(40):
+            for _ in range(60):
                 if not page.locator('.tour-card').count():
                     break
                 title = page.locator('.tour-card h2').inner_text()
@@ -238,7 +239,7 @@ with tempfile.TemporaryDirectory(prefix='caissa-training-') as data:
             page.get_by_text('Find more in your games').wait_for()
 
             # ---- every study arrives from one button, and opens the way it was written
-            go('imports')
+            go('studies')
             page.fill('.study-sync input[type=password]', 'lip_test')
             click('Connect and import')
             page.locator('.study-sync', has_text='1 chapter added').wait_for()

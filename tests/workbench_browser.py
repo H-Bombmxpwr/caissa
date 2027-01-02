@@ -111,7 +111,7 @@ with tempfile.TemporaryDirectory(prefix='caissa-browser-') as data:
             page.route('**/api/tablebase?*',lambda r:r.fulfill(json={'category':'draw','dtz':0,'moves':[]}))
             page.get_by_label('Show exact endgame results (online)').check()
             page.get_by_text('White to move: draw',exact=True).wait_for()
-            page.get_by_role('button',name='Analyze',exact=True).click()
+            page.get_by_role('button',name='Analyze this position',exact=True).click()
             page.wait_for_selector('.engine-line',timeout=30000)
             page.get_by_text('Engine & system usage',exact=True).click()
             page.wait_for_function('document.querySelector(".engine-stats")&&document.querySelectorAll(".engine-stat").length>10')

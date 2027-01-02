@@ -64,12 +64,12 @@
   // [view, title, group]. The bar across the top holds the groups; the row under it holds
   // the pages of the group you are in, so everything related is one click away.
   const modules = [
-    ['home','Today','Home'],['progress','Progress','Home'],['help','Help','Home'],
-    ['database','Database','Games'],['positions','Position search','Games'],['masters','Master games','Games'],['studies','Study folders','Games'],['imports','Import & sync','Games'],
+    ['home','Today','Home'],['plan','Training plan','Home'],['progress','Progress','Home'],['help','Help','Home'],
+    ['database','All games','Games'],['studies','Studies','Games'],['masters','Master games','Games'],['positions','Position search','Games'],['imports','Add games','Games'],
     ['analysis','Analysis board','Analysis'],['openingbook','Opening explorer','Analysis'],['repertoire','Repertoire','Analysis'],
-    ['scouting','Player lab','Analysis'],['books','Books','Analysis'],
-    ['tactics','Puzzles','Train'],['endgames','Endgames','Train'],['training','Blindfold','Train'],['computer','Play computer','Train'],
-    ['settings','Settings','']];
+    ['scouting','Scout a player','Analysis'],['books','Books','Analysis'],
+    ['tactics','Puzzles','Train'],['concepts','Concepts','Train'],['endgames','Endgames','Train'],['training','Blindfold','Train'],['computer','Play computer','Train'],
+    ['settings','Settings',''],['setup','Set up','']];
   const groupOf=view=>(modules.find(m=>m[0]===view)||modules[0])[2];
   let content, nav, groups, board, preview, poll, liveTimer;
   let engineQueue=Promise.resolve();
@@ -82,17 +82,20 @@
   }
   async function rawApi(path, body, method) {
     const verb=method||(body?'POST':'GET');
-    const task=verb==='POST'?(path==='study/index'?'index':(path==='games'||(path.startsWith('import/')&&path!=='import/undo')||path==='lichess/studies')?'import':null):null;
+    const task=verb==='POST'?(path==='study/index'?'index':((path==='games'&&(body?.pgn||'').length>20000)||(path.startsWith('import/')&&path!=='import/undo')||path==='lichess/studies')?'import':null):null;
     if(task)JobProgress.begin(task,body?.collection);
+    // One game saved needs no progress card, but open pages still have to hear about it.
+    const saved=path==='games'&&verb==='POST'&&!task;
     try{
     const response = await fetch('/api/' + path, {method:method || (body ? 'POST' : 'GET'),
       headers:body ? {'Content-Type':'application/json'} : {}, body:body ? JSON.stringify(body) : undefined});
     const data = await response.json();
     if(data.batch_id&&state.view==='imports')await importHistory();
     if (!response.ok) throw new Error(data.error || 'Request failed');
+    if(saved)setTimeout(()=>window.dispatchEvent(new CustomEvent('caissa-task-complete',{detail:{kind:'import',status:data}})),700);
     if(task)JobProgress.end(task,data);
     // What arrived or changed is read for position search, unless that is switched off.
-    if(task==='import'||verb==='PUT'&&/^games\/\d+$/.test(path))fetch('/api/positions/new',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(()=>window.dispatchEvent(new Event('caissa-positions-changed'))).catch(()=>{});
+    if(task==='import'||saved||verb==='PUT'&&/^games\/\d+$/.test(path))fetch('/api/positions/new',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(()=>window.dispatchEvent(new Event('caissa-positions-changed'))).catch(()=>{});
     return data;
     }catch(err){if(task)JobProgress.end(task,null,err);throw err;}
   }
@@ -579,7 +582,7 @@
   // Every analysis tab owns its game and its own panel arrangement. Only one arrangement
   // is remembered for new tabs: the board closed last, or board one when the app exits
   // with several open.
-  const PANELS=[['notation','Notation'],['engine','Stockfish · local analysis'],['tags','Game tags'],
+  const PANELS=[['notation','Notation'],['engine','Engine'],['tags','Game tags'],
     ['context','Position context'],['tablebase','Endgame tablebase'],['books','Books'],['openingbook','Opening book']];
   const DEFAULT_LAYOUT={main:['engine','notation'],side:['context','tablebase','tags','books','openingbook'],hidden:['books','openingbook']};
   let boardSeq=0;
@@ -667,7 +670,7 @@
     // The board needs nothing from the server to be drawn, so changing boards is immediate.
     if(view==='analysis'&&state.studyRoot!==undefined){
       refreshMeta().catch(()=>{});freshPage(view);
-      try{await analysis();}catch(err){content.replaceChildren(h('div.view-error',[h('h2',{text:'Could not open this board'}),h('p.error-message',{text:err.message}),button('Try again',()=>go(view))]));}
+      try{await analysis();Guide.arrived(view);}catch(err){content.replaceChildren(h('div.view-error',[h('h2',{text:'Could not open this board'}),h('p.error-message',{text:err.message}),button('Try again',()=>go(view))]));}
       return;
     }
     // The old view stays up until the new one can be drawn, but it is no longer live: its
@@ -678,8 +681,9 @@
       await ({computer:()=>{state.analysisCleanup=ComputerPlay.mount(content,{h,button,field,select,api,heading,resizeBoard,promote:choose=>modal('Promote pawn',(body,close)=>body.append(h('div.toolbar',['q','r','b','n'].map(p=>button(p.toUpperCase(),()=>{close();choose(p);}))))),analyze:pgn=>{stashBoard();state.boards.splice(++state.boardIndex,0,makeBoard());adoptBoard(state.boardIndex);state.parsed=PGN.parse(pgn);state.node=state.parsed.root;state.selected=null;state.dirty=true;stashBoard();return go('analysis');}});},scouting:()=>ScoutingView(content,{h,button,field,select,api,heading,openGame,go,card,empty,analyzeFen,
         // Hand the freshly built prep collection to the explorer instead of making
         // the reader find it in a drop-down again.
-        openExplorer}),database:database,analysis:analysis,repertoire:repertoires,masters:masters,imports:imports,studies:studies,tactics:tactics,settings:settings,books:()=>BooksView.mount(content,shared()),home:()=>Home.mount(content,shared()),progress:()=>Home.progress(content,shared()),help:()=>Guide.help(content),positions:()=>PositionSearch.page(content,shared()),endgames:()=>EndgamesView.mount(content,shared()),openingbook:()=>LibraryTools.openingView(content)}[view]||(()=>Home.mount(content,shared())))();
+        openExplorer}),database:database,analysis:analysis,repertoire:repertoires,masters:masters,imports:imports,studies:studies,tactics:tactics,settings:settings,books:()=>BooksView.mount(content,shared()),home:()=>Home.mount(content,shared()),progress:()=>Home.progress(content,shared()),help:()=>Guide.help(content),positions:()=>PositionSearch.page(content,shared()),setup:()=>Setup.page(content,shared()),plan:()=>TrainingPlan.page(content,shared()),concepts:()=>ConceptsView.mount(content,shared()),endgames:()=>EndgamesView.mount(content,shared()),openingbook:()=>LibraryTools.openingView(content)}[view]||(()=>Home.mount(content,shared())))();
     }catch(err){if(ticket===state.route)content.inert=false;if(ticket===state.route)content.replaceChildren(h('div.view-error',[h('h2',{text:'Could not open this view'}),h('p.error-message',{text:err.message}),button('Try again',()=>go(view))]));}
+    if(ticket===state.route)Guide.arrived(view);
   }
   // What a page in a file of its own needs from here.
   const openExplorer=prefill=>{state.explorerPrefill=prefill||null;return go('openingbook');};
@@ -703,7 +707,7 @@
          ['Reset board',()=>{if(state.dirty&&!confirm('Discard unsaved analysis and reset to the starting position?'))return;newGame();return go('analysis');},'danger']])]);
     // The tabs name the games, so they are the heading.
     head.classList.add('board-heading');head.firstChild.replaceWith(boardTabs());content.append(head);
-    const holder=h('div.board-holder'),moves=h('div.move-tree'),engineBody=h('div',[h('p.muted',{style:{padding:'16px'},text:'Analyze a position with your bundled Stockfish.'})]),contextBody=h('div.context-body');
+    const holder=h('div.board-holder'),moves=h('div.move-tree'),engineBody=h('div',[h('p.muted',{style:{padding:'16px'},text:'Switch on Live analysis for the best lines here.'})]),contextBody=h('div.context-body');
     // Annotations belong to the game the moment they are typed; there is nothing to press.
     let commentTimer;
     const comment=h('textarea',{rows:3,placeholder:'What is the idea in this position?','aria-label':'Position comment',
@@ -748,14 +752,14 @@
       const handle=h('button.panel-grip',{type:'button',title:'Drag to set the height','aria-label':'Resize '+title});
       built[id]={id,title,head,box,handle,node:h('section.card.panel',{'data-panel':id},[head,box,handle])};
     }
-    panel('notation','Notation',h('div',[moves,branches,h('div.editor',[field('Position comment',comment),nag,h('div.toolbar',[
+    panel('notation','Notation',h('div',[moves,branches,h('div.editor',[h('div.tool-group',[h('b',{text:'This move'}),nag]),field('Position comment',comment),h('div.toolbar.tool-group',[h('b',{text:'Variations'}),
       ...actions(button('Make main line',()=>{const n=state.node;if(!n.parent)return;const list=n.parent.children;list.splice(list.indexOf(n),1);list.unshift(n);markDirty();renderMoves();},'quiet'),
-        [button('Expand variations',()=>moves.querySelectorAll('details.variation').forEach(d=>d.open=true),'quiet'),
-         button('Collapse variations',()=>moves.querySelectorAll('details.variation').forEach(d=>d.open=false),'quiet')],
+        [button('Expand all',()=>moves.querySelectorAll('details.variation').forEach(d=>d.open=true),'quiet'),
+         button('Collapse all',()=>moves.querySelectorAll('details.variation').forEach(d=>d.open=false),'quiet')],
         [['Remove branch',()=>{const n=state.node;if(!n.parent)return;if(!confirm('Remove this move and everything following it in this branch?'))return;n.parent.children=n.parent.children.filter(c=>c!==n);state.node=n.parent;markDirty();render();},'danger']])])])]),[h('label.toolbar',[rowsBox,'Score sheet rows'])]);
-    panel('engine','Stockfish · local analysis',h('div',[h('div.engine-head',[h('label.live-switch',{title:'Keyboard: L'},[liveBox,h('span.switch-track',{'aria-hidden':'true'}),h('strong',{text:'Live analysis'})]),headline,depthNote]),
+    panel('engine','Engine',h('div',[h('div.engine-head',[h('label.live-switch',{title:'Keyboard: L'},[liveBox,h('span.switch-track',{'aria-hidden':'true'}),h('strong',{text:'Live analysis'})]),headline,depthNote]),
       engineBody,
-      h('div.engine-options',[field('Lines',pv),h('label.toolbar',[arrows,'Best move arrows']),h('label.toolbar',[colorLines,'Color variations']),button('Analyze',evaluate,'quiet')]),
+      h('div.engine-options',[field('Lines',pv),h('label.toolbar',[arrows,'Best move arrows']),h('label.toolbar',[colorLines,'Color variations']),button('Analyze this position',evaluate,'quiet')]),
       h('details.engine-usage',[h('summary',{text:'Engine & system usage'}),stats,resources])]),[button('Annotate game',annotate)]);
     const tagsBody=h('div.tags-list');
     panel('tags','Game tags',h('div.card-pad',[tagsBody,h('div.toolbar',[button('Edit tags',editTags),button('Delete game',deleteGame,'danger')])]));
@@ -1279,7 +1283,7 @@
       newFields.hidden=!!target.value;
     });
   }
-  async function repertoires(){const data=await api('repertoires');content.append(heading('Prepare with purpose','Your repertoire','Keep your lines. Revisit the uncertain moves. Make the ideas yours.',[button('Import repertoire PGN',()=>importRepertoire(()=>go('repertoire'))),button('Build on the board',()=>go('analysis'),'primary')]));content.append(h('details.card.card-pad',{open:!data.repertoires.length},[h('summary',{text:'How to use your repertoire'}),h('ol',[
+  async function repertoires(){const data=await api('repertoires');content.append(heading('Prepare with purpose','Repertoire','The lines you mean to play, drilled until they stick.',[button('Import repertoire PGN',()=>importRepertoire(()=>go('repertoire'))),button('Build on the board',()=>go('analysis'),data.repertoires.length?'primary':'')]));content.append(h('details.card.card-pad',[h('summary',{text:'How to use your repertoire'}),h('ol',[
       h('li',{text:'Open a game or build your preparation on the analysis board, including any alternative lines you want to learn.'}),
       h('li',{text:'Choose Add to repertoire, then All variations or Main line only. Both start at the initial position and include complete lines. Choose an existing repertoire or create one; already-covered lines are skipped.'}),
       h('li',{text:'Return here and use Browse lines to study, or Drill due lines to practise on a full-size board. Drag pieces or click a square and its destination; the opponent’s moves are played for you. Drill all lines practises the whole repertoire instead of only what is due.'}),
@@ -1496,7 +1500,7 @@
       ]));advance();loadOpening();
     });
   }
-  async function studies(){const lichessCard=Mentor.studyCard(shared());content.append(heading('A place for your ideas','Study folders','Organize preparation into real folders, with portable PGNs behind every collection.',[button('Create collection',collectionDialog),button('＋ Study folder',()=>folderDialog(),'primary')]),lichessCard);content.append(h('p.muted',{text:state.studyRoot}));const grid=h('div.cards-grid');content.append(grid);if(!state.folders.length)grid.append(empty('Build your study space','Create a folder such as Tournament preparation, then add White repertoire, Black repertoire, Model games, and Endgames beneath it.',[button('Create study structure',async()=>{const root=await api('study/folders',{name:'Chess study'});for(const name of ['White repertoire','Black repertoire','Annotated games','Model games','Endgames','Tactics'])await api('study/folders',{name,parent_id:root.id});await go('studies');},'primary')]));
+  async function studies(){const lichessCard=Mentor.studyCard(shared());content.append(heading('A place for your ideas','Studies','Your lichess studies, and folders for everything you prepare.',[button('Create collection',collectionDialog),button('＋ Study folder',()=>folderDialog(),'primary')]),lichessCard);content.append(h('h2.section-title',{text:'Folders'}),h('p.muted',{text:'Real folders on your computer, in '+state.studyRoot}));const grid=h('div.cards-grid');content.append(grid);if(!state.folders.length)grid.append(empty('Build your study space','Create a folder such as Tournament preparation, then add White repertoire, Black repertoire, Model games, and Endgames beneath it.',[button('Create study structure',async()=>{const root=await api('study/folders',{name:'Chess study'});for(const name of ['White repertoire','Black repertoire','Annotated games','Model games','Endgames','Tactics'])await api('study/folders',{name,parent_id:root.id});await go('studies');},'primary')]));
     grid.className='study-overview';grid.append(LibraryTools.studyTree(state,{browse:c=>{state.filters={collection:String(c.id),kind:c.kind||'games'};state.offset=0;go('database');},assign:assignDialog,create:folderDialog,remove:deleteFolderDialog,repertoire:()=>go('repertoire')}));
     const collections=h('div.card-pad');for(const c of state.collections)collections.append(h('div.context-item',[h('b',{text:c.name+' · '+c.games+' games'}),
       actionRow(button('Browse',()=>{state.filters={collection:String(c.id),kind:c.kind||'games'};state.offset=0;return go('database');},'quiet'),[],
@@ -1581,13 +1585,13 @@
     api('sync').then(draw).catch(err=>{list.textContent=err.message;});
     return root;
   }
-  async function imports(){await importHistory();content.append(heading('Bring your chess home','Import & sync','PGN files, master collections, and your own online games — together in one library.'),syncCard(),Mentor.studyCard(shared()));const collection=h('input',{'data-suggest':'collection',autocomplete:'off',placeholder:'e.g. Tournament games'}),status=h('div.status-message'),pgn=h('textarea',{rows:9,placeholder:'Paste one game or an entire collection in PGN format…'}),files=h('input',{type:'file',accept:'.pgn',multiple:true});
+  async function imports(){await importHistory();content.append(heading('Bring your chess home','Add games','Your online games, anyone else’s, or files you already have.'),syncCard());const collection=h('input',{'data-suggest':'collection',autocomplete:'off',placeholder:'e.g. Tournament games'}),status=h('div.status-message'),pgn=h('textarea',{rows:9,placeholder:'Paste one game or an entire collection in PGN format…'}),files=h('input',{type:'file',accept:'.pgn',multiple:true});
     // The file names itself; a name you typed yourself is never overwritten.
     let namedByHand=false;collection.addEventListener('input',()=>{namedByHand=true;});
     files.addEventListener('change',()=>{if(!files.files.length)return;
       if(!namedByHand||!collection.value.trim())collection.value=files.files[0].name.replace(/\.[^.]*$/,'').trim()||'Imported games';});
     async function imported(data){status.textContent=`Added ${data.added} games · ${data.duplicates} duplicates · ${data.skipped||0} skipped`;await refreshMeta();await importHistory();}
-    const paste=card('PGN files & clipboard',h('div.card-pad',[field('Collection name (required)',collection),field('Choose PGN files',files),pgn,h('div.toolbar',{style:{marginTop:'12px'}},[button('Import PGN',async()=>{if(!collection.value.trim())throw new Error('Name the collection these games should go into.');status.textContent='Importing…';watchImport();if(files.files.length){let totals={added:0,duplicates:0,skipped:0};for(const f of files.files){const result=await api('games',{pgn:await pgnText(f),collection:collection.value});for(const k of Object.keys(totals))totals[k]+=result[k]||0;}await imported(totals);}else await imported(await api('games',{pgn:pgn.value,collection:collection.value}));},'primary')]),status]));
+    const paste=card('From a file or the clipboard',h('div.card-pad',[field('Collection name (required)',collection),field('Choose PGN files',files),pgn,h('div.toolbar',{style:{marginTop:'12px'}},[button('Import PGN',async()=>{if(!collection.value.trim())throw new Error('Name the collection these games should go into.');status.textContent='Importing…';watchImport();if(files.files.length){let totals={added:0,duplicates:0,skipped:0};for(const f of files.files){const result=await api('games',{pgn:await pgnText(f),collection:collection.value});for(const k of Object.keys(totals))totals[k]+=result[k]||0;}await imported(totals);}else await imported(await api('games',{pgn:pgn.value,collection:collection.value}));},'primary')]),status]));
     const source=select([['lichess','lichess'],['chesscom','chess.com']],'lichess'),online_collection=h('input',{'data-suggest':'collection',autocomplete:'off',value:'lichess imports'}),user=h('input',{placeholder:'Username'}),max=h('input',{type:'number',value:100,min:1}),onlineStatus=h('p.status-message');
     // Asking for everything means not knowing how many are coming, so the server
     // streams the export and writes it in batches instead of holding it in memory.
@@ -1608,7 +1612,7 @@
     source.addEventListener('change',showToken);
     let onlineNamedByHand=false;online_collection.addEventListener('input',()=>{onlineNamedByHand=true;});
     source.addEventListener('change',()=>{if(!onlineNamedByHand)online_collection.value=source.value==='lichess'?'lichess imports':'chess.com imports';});
-    const online=card('Fetch any player’s games',h('div.card-pad',[field('Service',source),field('Collection name',online_collection),field('Username',user),
+    const online=card('Another player’s games',h('div.card-pad',[field('Service',source),field('Collection name',online_collection),field('Username',user),
       h('label.toolbar',[everything,'Import every game on the account']),maxField,tokenNote,
       button('Import account games',async()=>{
         if(!online_collection.value.trim())throw new Error('Name the collection these games should go into.');
@@ -1623,13 +1627,14 @@
         });
       },'primary'),onlineStatus,
       h('p.muted',{text:'Downloads need a connection. Imported games stay available offline. Every game on a busy account can be tens of thousands of games and several minutes of download; progress is shown in the corner and the import can be undone afterwards.'})]));
-    const path=h('input',{placeholder:'C:\\Chess\\TWIC or https://…/games.zip'}),pathStatus=h('p.status-message');const bulk=card('Archives, folders & URLs',h('div.card-pad',[field('Local path or URL',path),h('p.muted',{text:'Stream PGN, ZIP, GZ, BZ2 or optional ZST archives. A folder is scanned recursively. For CBH, CBV and SI4, export to PGN in the originating application.'}),button('Import source',async()=>{pathStatus.textContent='Reading source…';watchImport();const result=await api('import/source',{path:path.value,collection:collection.value});pathStatus.textContent=`Added ${result.added} games · ${result.duplicates} duplicates`;},'primary'),pathStatus]));    const studyCard=card('lichess studies',h('div.card-pad',[
-      h('p.muted',{text:'Import your lichess studies, including private and unlisted ones, once your account is connected in Settings. Chapters are filed under their own collection rather than the game database.'}),
-      h('div.toolbar',[button('Choose studies to import',()=>lichessStudies(),'primary'),button('Connect lichess account',()=>go('settings'))])]));
+    const path=h('input',{placeholder:'C:\\Chess\\TWIC or https://…/games.zip'}),pathStatus=h('p.status-message');const bulk=card('A folder, an archive or a web address',h('div.card-pad',[field('Local path or URL',path),h('p.muted',{text:'Stream PGN, ZIP, GZ, BZ2 or optional ZST archives. A folder is scanned recursively. For CBH, CBV and SI4, export to PGN in the originating application.'}),button('Import source',async()=>{pathStatus.textContent='Reading source…';watchImport();const result=await api('import/source',{path:path.value,collection:collection.value});pathStatus.textContent=`Added ${result.added} games · ${result.duplicates} duplicates`;},'primary'),pathStatus]));
+    const studyCard=card('Something else?',h('div.card-pad.elsewhere',[
+      h('div.next-row',[h('div',[h('strong',{text:'Lichess studies'}),h('p.muted',{text:'All of yours, private ones too'})]),button('Studies',()=>go('studies'))]),
+      h('div.next-row',[h('div',[h('strong',{text:'A master’s games'}),h('p.muted',{text:'By player and opening'})]),button('Master games',()=>go('masters'))])]));
     const repertoireCard=card('Opening repertoire',h('div.card-pad',[
       h('p.muted',{text:'A lichess study exported as PGN becomes drillable lines. Chapters and variations are read as separate lines; the file itself is filed under Opening trees rather than the game database.'}),
       h('div.toolbar',[button('Import repertoire PGN',()=>importRepertoire(),'primary'),button('Open your repertoires',()=>go('repertoire'))])]));
-    content.append(h('div.settings-grid',[paste,h('div.section-stack',[online,bulk,studyCard,repertoireCard])]));await importHistory();}
+    content.append(h('div.settings-grid',[paste,h('div.section-stack',[online,bulk,repertoireCard,studyCard])]));await importHistory();}
   // A gigabase changes what this module is for. With ten million games attached there
   // is no browsing: you come here to find one game, or to cut a few hundred out of the
   // ten million and study those. So the search leads, the acquisition cards move to the
@@ -1646,7 +1651,7 @@
     if(base)content.append(referenceStrip(base,data));
     else content.append(attachOffer(data));
     if(base)await baseSearch(base);
-    content.append(h('details.card',{open:!base},[h('summary.card-pad',{text:'More games: weekly tournaments and big databases'}),
+    content.append(h('details.card',{open:!base},[h('summary.card-pad',{text:'This week’s tournaments'}),
       h('div.card-pad',[await acquisitionCards()])]));
   }
   // What is attached, how big it is, and whether its file is still where it should be.
@@ -1697,14 +1702,16 @@
       }catch(err){status.textContent='';throw err;}
       await refreshMeta();await go('masters');
     }
-    return h('section.card.card-pad',[h('div.eyebrow',{text:'Reference base'}),
-      h('h3',{text:ready?'A base is ready to attach':'Attach a base you already have'}),
+    return h('div.section-stack',[...(ready?[]:[h('section.card.card-pad.get-base',[h('div',[h('h2',{text:'Search games between the best players'}),
+        h('p.muted',{text:'Hundreds of thousands of over-the-board games between players over 2400. Caissa walks you through the download and does the rest.'})]),button('Get the database',()=>{state.setupStep='base';return go('setup');},'primary')])]),
+      h(ready?'section.card.card-pad':'details.card.card-pad',[ready?h('div.eyebrow',{text:'Reference base'}):h('summary',{text:'Use a database you already have'}),
+      ...(ready?[h('h3',{text:'A base is ready to attach'})]:[]),
       h('p.muted',{text:ready
         ?ready.name+' · '+bytesLabel(ready.bytes)+' is sitting in your '+data.folder+' folder. Attaching scans it once and records where each game starts; the PGN is read where it lies and never copied.'
         :'Put a large PGN — Lumbras GigaBase, a ChessBase export, any archive you have the right to use — in the '+data.folder+' folder inside your library, then attach it here. It is read in place, so a ten-gigabyte base costs ten gigabytes, not twenty.'}),
       field('PGN inside your library',path),
-      h('div.toolbar',[button(ready?'Attach '+ready.name:'Attach this base',attach,'primary'),
-        button('Where is my library?',()=>go('settings'))]),status]);
+      h('div.toolbar',[button(ready?'Attach '+ready.name:'Attach this base',attach,ready?'primary':''),
+        button('Where is my library?',()=>go('settings'))]),status])]);
   }
   // Searching ten million games is a database query, so it asks the database. Results
   // are a sample you can open; the two buttons under them are what the module is for.
@@ -1838,9 +1845,7 @@
             const r=await api('import/source',{path:'https://theweekinchess.com/zips/twic'+Number(week.value)+'g.zip',collection:'Masters / TWIC'});
             status.textContent=`${r.added} games added · ${r.duplicates} duplicates`;await refreshMeta();},'primary'),
           status,link('Browse TWIC issues','https://theweekinchess.com/twic')]),
-        h('section.card.study-card',[h('div.eyebrow',{text:'A base of your own'}),h('h3',{text:'Attach a big PGN'}),
-          h('p.muted',{text:'Any large PGN you have the right to use can be attached in place: put it in the reference folder in your library and it is read where it lies.'}),
-          button('Position search',()=>go('positions'),'quiet')])])]);
+        ])]);
   }
   const tactics=()=>PuzzlesView.mount(content,{...shared(),extras:tacticsExtras});
   function choosePromotion(choose){modal('Promote pawn',(body,close)=>body.append(h('div.toolbar',[['q','Queen'],['r','Rook'],['b','Bishop'],['n','Knight']].map(([p,name])=>button(name,()=>{close();choose(p);})))));}
@@ -2068,7 +2073,7 @@
     groups.append(settingsButton);
     content=h('div.desk-body');
     root.append(h('header.topbar',[h('div.topbar-row',[h('button.topbar-brand',{type:'button','aria-label':'Caissa, home',onclick:act(()=>go('home'))},[
-        h('img',{src:'assets/caissa-128.png',alt:'',width:30,height:30}),h('span',{text:'Caissa'})]),groups,h('button.topbar-find',{type:'button','aria-label':'Find anything',onclick:()=>Guide.find()},[h('span',{text:'Find…'}),h('kbd',{text:/Mac/.test(navigator.platform)?'⌘K':'Ctrl K'})]),...AccountChip.mount(shared())]),nav]),
+        h('img',{src:'assets/caissa-128.png',alt:'',width:30,height:30}),h('span',{text:'Caissa'})]),groups,h('button.topbar-find',{type:'button','aria-label':'Find anything',onclick:()=>Guide.find()},[h('span',{text:'Find…'}),h('kbd',{text:/Mac/.test(navigator.platform)?'⌘K':'Ctrl K'})]),Guide.helpButton(),...AccountChip.mount(shared())]),nav,TrainingPlan.mountBar(shared())]),
       h('div.desk',{role:'main'},[content]));
     try{const pref=await api('settings/appearance');state.prefs=JSON.parse(pref.value||'{}');}catch(err){/* Defaults remain usable if settings are unavailable. */}
     // The board page was rearranged: engine above the moves, as on lichess. An arrangement

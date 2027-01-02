@@ -53,7 +53,7 @@ An import now reports `linked` alongside `added`, `duplicates` and `skipped`, so
 
 ## Renaming a collection
 
-**Study folders → All collections →** the row's ⋯ **→ Rename.** A collection's name is also the name of the
+**Studies → All collections →** the row's ⋯ **→ Rename.** A collection's name is also the name of the
 folder its PGN lives in, so renaming moves that folder and rewrites the games' stored
 paths together — the games stay readable, and their study folder manifest is rewritten to
 match. Nothing else changes: links, position indexes and review history all survive.
@@ -143,7 +143,7 @@ that offers to remove files.
 
 ## Undoing an import
 
-Every import is a batch. **Import & sync → Recent imports** lists them with the count each
+Every import is a batch. **Add games → Recent imports** lists them with the count each
 added, and **Undo import** removes exactly those games — not duplicates that were
 already in your library, and not games another import added to the same collection.
 
@@ -185,4 +185,4 @@ Long games take longer than short ones. Progress counts games processed in this 
 including errors, rather than moves or seconds remaining. An invalid main line is
 reported as an error and is not partially indexed. Original PGNs remain unchanged.
 
-In **Study folders**, collections show **Searchable**, **Partly searchable** or **Not searchable yet**.
+In **Studies**, collections show **Searchable**, **Partly searchable** or **Not searchable yet**.

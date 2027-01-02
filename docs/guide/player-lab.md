@@ -1,6 +1,6 @@
-# Player lab
+# Scout a player
 
-Player lab aggregates games into a scouting report. Enter the exact White or Black
+**Scout a player** aggregates games into a scouting report. Enter the exact White or Black
 name from the PGN (case does not matter). It can read games already in your library,
 or fetch them from Lichess or Chess.com first. **Build report** does the whole job in
 one run: fetch, index the new games so the opening explorer can read them, then build
@@ -9,7 +9,7 @@ history. Different handles are separate players; names are never matched by subs
 
 ## What the two modes are for
 
-Player lab replays one person's games and reports what keeps happening in them. Which
+The report replays one person's games and reports what keeps happening in them. Which
 person that is, is the only difference between the two modes — the report is the same
 either way, and every figure in it links to the games it came from.
 

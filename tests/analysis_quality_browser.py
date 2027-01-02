@@ -94,9 +94,9 @@ with tempfile.TemporaryDirectory(prefix='caissa-quality-') as data:
             assert page.evaluate('Caissa.state.parsed.root.children[0].commands.filter(c=>c.startsWith("[%eval")).length')==1
             page.get_by_label('Score sheet rows',exact=True).uncheck()
             assert page.locator('details.variation').count()==2
-            page.get_by_role('button',name='Collapse variations',exact=True).click()
+            page.get_by_role('button',name='Collapse all',exact=True).click()
             assert page.locator('details.variation[open]').count()==0
-            page.get_by_role('button',name='Expand variations',exact=True).click()
+            page.get_by_role('button',name='Expand all',exact=True).click()
             page.evaluate('document.body.classList.add("dark-theme")')
             (ROOT/'tmp').mkdir(exist_ok=True)
             page.screenshot(path=str(ROOT/'tmp/analysis-quality.png'),full_page=True)

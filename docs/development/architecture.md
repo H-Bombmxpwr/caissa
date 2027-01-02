@@ -63,12 +63,15 @@ system — state changes call a render function.
 | `puzzles.js`, `rush.js` | rated puzzles, and the rush and own-games modes |
 | `endgames.js` | endgame practice, judged by the tablebase |
 | `home.js` | Today, goals, streak and the progress charts |
+| `setup.js` | Set up: the engine, puzzles, the master database and your account |
+| `plan.js` | the training plan, and the bar that walks through a session |
+| `concepts.js` | concept sets and the board that trains them |
 | `positions.js` | Position search: its page, and the strip other pages show when games are missing |
 | `account.js` | the linked account and its sync status in the top bar |
 | `coach.js` | repertoire gaps, the weekly summary and the backup card |
 | `mentor.js` | the master-games and lichess-studies cards |
 | `books.js` | the bookshelf and reader |
-| `guide.js` | the tour, the Help page and quick search |
+| `guide.js` | the tours, help for each page, the Help page and quick search |
 | `library-tools.js` | PDF reader, opening book, position library |
 | `sounds.js` | sample sets, fallbacks and the synthesized presets |
 | `app.js`, `drills/l1..l7.js` | the blindfold trainer |

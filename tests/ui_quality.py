@@ -47,10 +47,10 @@ def check(page):
     page.keyboard.press('ArrowDown');page.keyboard.press('ArrowRight')
     assert page.evaluate('Caissa.state.node.san')=='c5'
     page.get_by_label('Span Notation across both columns',exact=True).click()
-    page.get_by_label('Span Stockfish · local analysis across both columns',exact=True).click()
-    page.get_by_label('Move Stockfish · local analysis up',exact=True).click()
+    page.get_by_label('Span Engine across both columns',exact=True).click()
+    page.get_by_label('Move Engine up',exact=True).click()
     assert page.locator('.dock-wide>.panel').first.get_attribute('data-panel')=='engine'
-    page.get_by_label('Move Stockfish · local analysis to the other column',exact=True).click()
+    page.get_by_label('Move Engine to the other column',exact=True).click()
     assert page.locator('.dock-wide>[data-panel=engine]').count()==0
     assert page.locator('[data-panel=engine]').bounding_box()['width']>250
     page.get_by_role('button',name='Panels',exact=True).click()

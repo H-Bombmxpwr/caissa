@@ -24,8 +24,8 @@
     const {h,api,button,select,field,act,state,modal,actions,heading,openGame,go,savePrefs,empty,kindLabel,KINDS}=ctx;
     const f=state.filters;
     const summary=h('p.library-summary');
-    content.append(heading('Your chess, collected','Game database',summary,actions(
-      button('＋ Import games',()=>go('imports'),'primary'),
+    content.append(heading('Your chess, collected','All games',summary,actions(
+      button('＋ Add games',()=>go('imports'),'primary'),
       [button('New study',()=>ctx.newStudy())],
       [['Find duplicates',duplicatesDialog],['Name openings',async()=>{const r=await api('openings/classify',{});App.toast(r.checked?r.named+' of '+r.checked+' unnamed games identified':'Every game already names its opening',5000);if(r.named)await reload();}],
        ['Position search',()=>go('positions')],null,

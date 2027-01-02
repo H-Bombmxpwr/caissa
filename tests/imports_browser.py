@@ -95,6 +95,7 @@ with tempfile.TemporaryDirectory(prefix='caissa-imports-') as data:
             expect(chip).to_contain_text('Syncing · 25%')
 
             # ---- studies asked for meanwhile say what they are waiting for, and then run
+            page.evaluate("Caissa.go('studies')")
             studies = page.locator('.study-sync')
             studies.get_by_role('button', name='Import all my studies', exact=True).click()
             expect(studies).to_contain_text('Waiting for your other import to finish. 3 studies are next')

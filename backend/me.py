@@ -27,7 +27,8 @@ CREATE TABLE IF NOT EXISTS game_accuracy (
 """
 
 KINDS = {"puzzles": "Puzzles", "lines": "Repertoire lines", "endgames": "Endgames",
-         "reviews": "Games reviewed", "mistakes": "Mistakes replayed", "blindfold": "Blindfold exercises"}
+         "reviews": "Games reviewed", "mistakes": "Mistakes replayed", "blindfold": "Blindfold exercises",
+         "concepts": "Concept positions", "wins": "Won positions converted"}
 # Changed by hand in the goals dialog; a kind set to zero is not asked for.
 DEFAULT_GOALS = {"daily": {"puzzles": 10, "lines": 3, "endgames": 0, "reviews": 1, "mistakes": 0, "blindfold": 0},
                  "counts": "any", "rest_days": 1, "stage": None}
@@ -274,6 +275,11 @@ class Me:
         with self.library._write_lock, self.library.connect() as db:
             db.execute("INSERT INTO goal_days VALUES (?,?) ON CONFLICT(day) DO UPDATE SET met=max(met,excluded.met)",
                        (day, int(met)))
+
+    def met(self, day):
+        """A finished training session is a day's work, whatever the separate goals say."""
+        with self.library._write_lock, self.library.connect() as db:
+            db.execute("INSERT OR REPLACE INTO goal_days VALUES (?,1)", (day,))
 
     def streak(self):
         """Days in a row, allowing the chosen number of days off in any seven.

@@ -54,57 +54,75 @@
     return grid;
   }
 
+  // The stages, with the one you are in open. It is on the plan page, where it is looked for.
+  function pathCard(ctx,path){
+    const {h}=ctx,at=path.stages.findIndex(x=>x.id===path.current);let shown=at;
+    const steps=h('div.path-steps'),stops=h('div.path-stops',{role:'tablist','aria-label':'Path to master'});
+    function draw(){const stage=path.stages[shown];
+      stops.replaceChildren(...path.stages.map((x,i)=>h('button.path-stop'+(i===shown?'.shown':'')+(i===at?'.current':'')+(x.done?'.done':''),{type:'button',role:'tab','aria-selected':String(i===shown),onclick:()=>{shown=i;draw();}},
+        [h('i',{text:x.done?'✓':String(i+1)}),h('span',{text:x.title})])));
+      steps.replaceChildren(h('p',{text:stage.about}),...stage.steps.map(step=>h('div.path-step'+(step.done?'.done':''),[h('div.goal-line',[h('span',{text:step.label}),h('span.muted',{text:step.done?'✓':n(step.value)+' of '+n(step.target)})]),h('progress',{max:step.target,value:step.value,'aria-label':step.label})])));}
+    draw();
+    return h('section.card.path-card',[h('div.card-head',[h('h2',{text:'Path to master'}),h('span.muted',{text:'Practice milestones, not a rating estimate'})]),h('div.card-pad',[stops,steps])]);
+  }
+
+  // Today answers one question: where do you want to go? Three doors for the three things
+  // people come for, then today's training under them.
   async function mount(content,ctx){
     const {h,api,button,go,state,heading,openGame}=ctx;
-    const data=await api('me');
+    const [data,concepts,plan,setup]=await Promise.all([api('me'),api('concepts').catch(()=>({packs:[],due:0})),api('plan/session').catch(()=>({})),state.prefs.setup==='hidden'?null:api('setup').catch(()=>null)]);
     const again=()=>go('home'),m=data.measures;
     const open=kind=>{if(kind==='mine'){state.puzzleMode='mine';return go('tactics');}
       if(kind==='tactics')state.puzzleMode='rated';
       if(kind==='games'){const next=data.recent.find(g=>!g.has_annotations)||data.recent[0];if(!next)return go('database');return openGame(next.id);}
       return go(kind);};
-    const hour=new Date().getHours();
-    content.append(heading('Your day at the board',hour<12?'Good morning':hour<18?'Good afternoon':'Good evening',
-      data.met?'Today’s plan is done.':'Here is today’s plan.',[button('Set goals',()=>goalsDialog(ctx,data,again)),button('Take the tour',()=>Guide.tour(ctx),'quiet')]));
-    if(!state.prefs.tour)content.append(h('section.card.card-pad.welcome',[h('div',[h('h2',{text:'New here?'}),h('p',{text:'A two-minute tour shows where everything is. You can replay any part of it from Help.'})]),
-      h('div.toolbar',[button('Start the tour',()=>Guide.tour(ctx),'primary'),button('No thanks',async e=>{state.prefs.tour='skipped';await ctx.savePrefs();e.target.closest('.welcome').remove();},'quiet')])]));
+    const hour=new Date().getHours(),fresh=!data.recent.length;
+    content.append(heading('Your day at the board',hour<12?'Good morning':hour<18?'Good afternoon':'Good evening','What would you like to do?'));
+    const left=setup?Setup.essential(setup):[];
+    if(left.length||!state.prefs.tour){
+      const first=!state.prefs.setup&&fresh;
+      content.append(h('section.card.card-pad.welcome',{'data-left':left.length},[h('div',[h('h2',{text:left.length?first?'Welcome to Caissa':plural(left.length,'step')+' left to set up':'New here?'}),
+          h('p',{text:left.length?first?'A few minutes of setting up brings in your games, your puzzles and your engine.':({you:'Say who you are, and your games fill these pages.',puzzles:'Puzzles are one download away.',engine:'Stockfish is missing, so nothing can be analysed yet.'})[left[0]]:'A one-minute tour shows where everything is.'})]),
+        h('div.toolbar',[...(left.length?[button(first?'Get started':'Finish setting up',()=>go('setup'),'primary')]:[]),
+          ...(state.prefs.tour?[]:[button(left.length?'Show me around':'Start the tour',()=>Guide.tour(ctx),left.length?'':'primary')]),
+          button('Not now',async e=>{if(!state.prefs.tour)state.prefs.tour='skipped';if(left.length)state.prefs.setup='hidden';await ctx.savePrefs();e.target.closest('.welcome').remove();},'quiet')])]));
+    }
 
+    /* ---- the doors ---- */
+    const row=(title,text,label,fn)=>h('div.next-row',[h('div',[h('strong',{text:title}),h('p.muted',{text})]),button(label,fn)]);
+    const door=(id,title,text,rows,...more)=>h('section.card.door',{'data-door':id},[h('div.card-head',[h('h2',{text:title})]),h('div.card-pad',[h('p.door-what',{text}),...rows]),h('div.door-more',more.map(([label,fn])=>button(label,fn,'quiet')))]);
+    const games=data.recent.slice(0,3).map(g=>{const won=g.result==='1/2-1/2'?'Drew':(g.result==='1-0')===(g.side==='w')?'Won':'Lost';const them=g.side==='w'?g.black:g.white,elo=g.side==='w'?g.black_elo:g.white_elo;
+      return row((/^(1-0|0-1|1\/2-1\/2)$/.test(g.result)?won+' against ':'Against ')+them+(elo?' ('+elo+')':''),[g.opening,g.speed,(g.date||'').replace(/\./g,'-')].filter(Boolean).join(' · '),g.has_annotations?'Open':'Review',()=>openGame(g.id));});
+    if(m.mine_due)games.push(row(plural(m.mine_due,'puzzle')+' from your games','Positions you got wrong, ready to try again','Solve',()=>open('mine')));
+    if(!games.length)games.push(data.me.names.length?row('No games yet','Bring them in from lichess, chess.com or a file','Add games',()=>go('imports')):row('Which player are you?','Your latest games show up here, ready to review','Tell Caissa',()=>identityDialog(ctx,again)));
+    const openings=[m.lines?m.lines_due?row(plural(m.lines_due,'line')+' due','Of '+n(m.lines)+' in your repertoire','Drill',()=>go('repertoire')):row('Your repertoire',plural(m.lines,'line')+', nothing due today','Open',()=>go('repertoire')):row('Start a repertoire','Keep the lines you mean to play, and drill them','Start',()=>go('repertoire')),
+      row('Your opening tree','What you play, how it scores, and where points go','Explore',()=>ctx.openExplorer({me:true}))];
+    const held=state.collections.filter(c=>c.kind==='studies'&&c.games).length,packs=concepts.packs.filter(p=>p.concepts.length);
+    const study=[packs.length?row('Concepts',concepts.due?concepts.due+' ready to solve':'Nothing due today',concepts.due?'Solve':'Open',()=>go('concepts')):row('Concepts','Turn a study into exercises grouped by idea',held?'Make one':'Look',()=>go('concepts')),
+      held?row('Your studies',plural(held,'study').replace('studys','studies')+' in Caissa','Open',()=>go('studies')):row('Your lichess studies','Bring them all in at once, private ones too','Add',()=>go('studies'))];
+    const doors=h('div.doors',[door('review','Review my games','See where a game turned, and try the moment again.',games,['All games',()=>go('database')],['Progress',()=>go('progress')]),
+      door('openings','Work on openings','Know what to play, and why.',openings,['Master games',()=>go('masters')],['Scout an opponent',()=>go('scouting')]),
+      door('study','Study','Ideas, annotated games and books.',study,['Books',()=>go('books')],['Analysis board',()=>go('analysis')])]);
+
+    /* ---- training ---- */
     const wanted=Object.entries(data.goals.daily).filter(([,target])=>target>0);
     const goals=wanted.map(([kind,target])=>{const done=Math.min(data.done[kind]||0,target),full=done>=target;
       return h('div.goal'+(full?'.done':''),{'data-kind':kind},[h('span.goal-mark',{'aria-hidden':'true',text:full?'✓':''}),
         h('div.goal-body',[h('div.goal-line',[h('strong',{text:data.kinds[kind]}),h('span.muted',{text:(data.done[kind]||0)+' of '+target})]),
           h('progress',{max:target,value:done,'aria-label':data.kinds[kind]})]),
-        button(full?'More':ACTION[kind],()=>open(GO[kind]),full?'quiet':'primary')]);});
-    const s=data.streak;
-    const today=h('section.card.today-card',[h('div.card-head',[h('h2',{text:'Today'}),h('span.muted',{text:goals.length?wanted.filter(([k,t])=>(data.done[k]||0)>=t).length+' of '+goals.length+' done':''})]),h('div.card-pad',goals)]);
+        button(full?'More':ACTION[kind],()=>open(GO[kind]),full?'quiet':'')]);});
+    if(m.to_retry)goals.push(h('div.goal.goal-extra',[h('span'),h('div.goal-body',[h('strong',{text:plural(m.to_retry,'missed puzzle')+' to retry'})]),button('Retry',()=>{state.puzzleMode='retry';return go('tactics');})]));
+    const s=data.streak,running=plan.session&&!plan.session.finished;
+    const today=h('section.card.today-card',[h('div.card-head',[h('h2',{text:'Train today'}),h('div.toolbar',[button('Set goals',()=>goalsDialog(ctx,data,again),'quiet')])]),
+      h('div.card-pad',[h('div.train-now',[h('p',{text:running?'Your session is under way. The bar at the top carries on where you were.':'Say how long you have. Caissa picks exercises for your weak spots.'}),
+        ...(running?[]:[TrainingPlan.starter(ctx,plan.minutes||30,[15,30,45,60,90],fresh||left.length?'':'primary')]),button('See my plan',()=>go('plan'),'quiet')]),
+        ...(goals.length?[h('h3',{text:'Daily goals'}),...goals]:[])])]);
     const streak=h('section.card.streak-card',[h('div.card-head',[h('h2',{text:'Streak'}),h('span.muted',{text:'Best '+plural(s.best,'day')})]),
       h('div.card-pad',[h('div.streak-now',[h('strong',{text:n(s.current)}),h('span',{text:(s.current===1?'day':'days')+' in a row'})]),
         h('p.muted',{text:s.today?'Today counts.':s.current?'Do something today to keep it going.':'Do one exercise to start a streak.'}),calendar(h,data.calendar)])]);
-
-    const path=data.path,at=path.stages.findIndex(x=>x.id===path.current);let shown=at;
-    const steps=h('div.path-steps'),stops=h('div.path-stops',{role:'tablist','aria-label':'Path to master'});
-    function drawPath(){const stage=path.stages[shown];
-      stops.replaceChildren(...path.stages.map((x,i)=>h('button.path-stop'+(i===shown?'.shown':'')+(i===at?'.current':'')+(x.done?'.done':''),{type:'button',role:'tab','aria-selected':String(i===shown),onclick:()=>{shown=i;drawPath();}},
-        [h('i',{text:x.done?'✓':String(i+1)}),h('span',{text:x.title})])));
-      steps.replaceChildren(h('p',{text:stage.about}),...stage.steps.map(step=>h('div.path-step'+(step.done?'.done':''),[h('div.goal-line',[h('span',{text:step.label}),h('span.muted',{text:step.done?'✓':n(step.value)+' of '+n(step.target)})]),h('progress',{max:step.target,value:step.value,'aria-label':step.label})])));}
-    drawPath();
-    const pathCard=h('section.card',[h('div.card-head',[h('h2',{text:'Path to master'}),h('span.muted',{text:'Practice milestones, not a rating estimate'})]),h('div.card-pad',[stops,steps])]);
-
-    const next=[];
-    const row=(title,text,label,fn)=>next.push(h('div.next-row',[h('div',[h('strong',{text:title}),h('p.muted',{text})]),button(label,fn)]));
-    if(m.lines_due)row(plural(m.lines_due,'repertoire line')+' due',n(m.lines)+' saved in all','Drill',()=>go('repertoire'));
-    if(m.mine_due)row(plural(m.mine_due,'puzzle')+' from your games','Positions you got wrong, ready to try again','Solve',()=>open('mine'));
-    if(m.to_retry)row(plural(m.to_retry,'missed puzzle')+' to retry','They stay here until you solve them','Retry',()=>{state.puzzleMode='retry';return go('tactics');});
-    if(!m.puzzles)row('Get your puzzles','One download, then solve offline','Set up',()=>open('tactics'));
-    if(!m.lines)row('Start your repertoire','Fetch a master’s games in your opening and keep their main lines','Find games',()=>go('masters'));
-    const queue=h('section.card',[h('div.card-head',[h('h2',{text:'Up next'})]),h('div.card-pad',next.length?next:[h('p.muted',{text:'Nothing is waiting. Solve a few puzzles or review a game.'})])]);
-    const recent=h('section.card',[h('div.card-head',[h('h2',{text:'Your latest games'}),h('div.toolbar',[button('All my progress',()=>go('progress'),'quiet')])]),
-      h('div.card-pad',data.recent.length?data.recent.map(g=>{const won=g.result==='1/2-1/2'?'Drew':(g.result==='1-0')===(g.side==='w')?'Won':'Lost';const them=g.side==='w'?g.black:g.white,elo=g.side==='w'?g.black_elo:g.white_elo;
-        return h('div.next-row',[h('div',[h('strong',{text:(/^(1-0|0-1|1\/2-1\/2)$/.test(g.result)?won+' against ':'Against ')+them+(elo?' ('+elo+')':'')}),h('p.muted',{text:[g.opening,g.speed,(g.date||'').replace(/\./g,'-')].filter(Boolean).join(' · ')})]),
-          button(g.has_annotations?'Open':'Review',()=>openGame(g.id))]);}):[data.me.names.length?h('p.muted',{text:'No games yet.'}):askWho(ctx,'Your latest games will show up here, ready to review.',again)])]);
-    content.append(h('div.home-grid',[h('div.section-stack',[today,Coach.weekCard(ctx),pathCard]),h('div.section-stack',[streak,queue,recent])]));
+    content.append(doors,h('div.home-grid',[today,h('div.section-stack',[streak,Coach.weekCard(ctx)])]));
     // Read afterwards: the first look at a large repertoire takes a moment.
-    if(m.lines)api('me/gaps?limit=1').then(g=>{if(!g.met)return;const pad=queue.querySelector('.card-pad');if(!next.length)pad.replaceChildren();
-      pad.append(h('div.next-row',[h('div',[h('strong',{text:n(g.met)+(g.met===1?' gap':' gaps')+' in your repertoire'}),h('p.muted',{text:'Replies you have met and have no line for'})]),button('See them',()=>go('repertoire'))]));}).catch(()=>{});
+    if(m.lines)api('me/gaps?limit=1').then(g=>{if(g.met)doors.querySelector('[data-door=openings] .card-pad').append(row(n(g.met)+(g.met===1?' gap':' gaps')+' in your repertoire','Replies you have met and have no line for','See them',()=>go('repertoire')));}).catch(()=>{});
   }
 
   /* ---------- charts ---------- */
@@ -170,5 +188,5 @@
     }
     await load();
   }
-  window.Home={mount,progress,identityDialog,askWho};
+  window.Home={mount,progress,identityDialog,askWho,lineChart,pathCard};
 })();

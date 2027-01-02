@@ -46,7 +46,7 @@
         ...(a&&!busy?[item('Sync now',async()=>{await api('sync/now',{id:a.id});if(data.linked&&data.studies.held&&!data.studies.running)await api('lichess/studies/sync',{});})]:[]),
         ...(!a&&data.linked&&data.user?[item('Keep my games up to date',async()=>{await api('sync',{service:'lichess',user:data.user,history:'all'});App.toast('Fetching your games in the background. Ones you already have are skipped.');})]:[]),
         ...(!data.linked?[item('Connect lichess',connect)]:rejected?[item('Reconnect lichess',()=>go('settings'))]:[]),
-        item('Import & sync',()=>go('imports')),
+        item('Add games',()=>go('imports')),
         ...(data.linked&&data.user?[h('a.menu-item',{href:'https://lichess.org/@/'+encodeURIComponent(data.user),target:'_blank',rel:'noopener noreferrer',text:'Open my lichess profile'})]:[]));
     }
     function draw(){

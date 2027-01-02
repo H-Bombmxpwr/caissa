@@ -67,9 +67,11 @@
       if(!response.ok)throw new Error('Could not check task progress');
       const s=await response.json();
       if(revision!==j.revision)return;
-      if(s.running){j.seen=true;show(j,s);schedule(j);}
+      // A handful of games is ready before a card about it could be read.
+      const quiet=j.kind==='index'&&!j.card&&!s.error&&(Number(s.total)||0)<50;
+      if(s.running){j.seen=true;if(!quiet)show(j,s);schedule(j);}
       else if(j.pending){schedule(j);}
-      else if(j.seen){j.seen=false;show(j,s);window.dispatchEvent(new CustomEvent('caissa-task-complete',{detail:{kind:j.kind,status:s}}));}
+      else if(j.seen){j.seen=false;if(!quiet)show(j,s);window.dispatchEvent(new CustomEvent('caissa-task-complete',{detail:{kind:j.kind,status:s}}));}
     }catch(err){
       if(j.card){j.note.textContent='Progress connection interrupted. Retrying…';schedule(j);}
     }finally{j.polling=false;if(revision!==j.revision&&j.seen)schedule(j);}

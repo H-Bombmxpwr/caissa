@@ -17,6 +17,7 @@ uv run python -m unittest discover -s tests -p "test_*.py"
 | `test_storage.py` | storage relocation and restart persistence |
 | `test_chess.py` | the Python rules engine on the five standard perft positions |
 | `test_facelift.py` | combined sorts, bulk actions, duplicates, material search, account sync, puzzles |
+| `test_training_plan.py` | the plan and its sessions, concept sets, engine updates, the guided database |
 | `test_coach.py` | repertoire gaps, the weekly summary, backup and restore |
 | `test_training.py` | master games, suggestions, goals and streaks, study sync, books, own puzzles, rush, prep plan |
 | `test_library_tools.py` | books, the opening book, position library |
@@ -58,6 +59,7 @@ uv run python tests\facelift_browser.py
 uv run python tests\training_browser.py
 uv run python tests\coach_browser.py
 uv run python tests\imports_browser.py
+uv run python tests\plan_browser.py
 ```
 
 `workbench_browser.py` checks board rendering against the rules engine, navigation,
@@ -67,9 +69,12 @@ deletion, and the two smoke pages.
 
 `imports_browser.py` covers import progress, waiting imports and the token offer.
 
+`plan_browser.py` starts from an empty library: setting up, the short tour, page help, the plan, a session,
+concepts, and adding a database from a stand-in Downloads folder.
+
 `coach_browser.py` covers repertoire gaps, the weekly summary, playing from a position, and backups.
 
-`training_browser.py` walks Home, the whole tour, quick search, master games, the reader's own
+`training_browser.py` walks Home, the tour of every page, quick search, master games, the reader's own
 opening tree, books, Puzzle Rush, an endgame and study sync.
 
 `facelift_browser.py` checks the scrolling game list, sorts, chips, selection and keyboard,

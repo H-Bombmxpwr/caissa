@@ -17,11 +17,15 @@ from . import bulk
 from . import lichess
 from . import masters
 from .autoimport import AutoImport
-from .engine import AnnotationJob, Engine, EngineError, LiveAnalysis
+from .engine import AnnotationJob, Engine, EngineError, LiveAnalysis, default_binary
 from .store import Library
 from .study import Study
 from .studysync import StudySync
 from .positions import PositionSearch
+from .basefetch import BaseFetch
+from .concepts import Concepts
+from .plan import Plan
+from .stockfish import EngineUpdate, choose
 from . import importers
 from . import literature
 from . import openingtree
@@ -93,9 +97,11 @@ class Api:
         self.scouting = Scouting(self.library)
         self.books = Books(self.library)
         self.crawler = lichess.MastersCrawler(self.library)
-        self.engine = Engine()
-        self.opponent = Engine(threads=1, hash_mb=32)
+        engine_path = choose(self.library.dir, default_binary())
+        self.engine = Engine(engine_path)
+        self.opponent = Engine(engine_path, threads=1, hash_mb=32)
         self.live = LiveAnalysis()
+        self.live.engine.path = engine_path
         self.annotation = AnnotationJob(self.engine, self.library)
         # Watches the linked lichess account for new games. Off unless switched on, and
         # started here so it survives the view that turned it on being navigated away from.
@@ -120,6 +126,12 @@ class Api:
         self.study_sync.apply()
         self.gaps = Gaps(self.library, self.me)
         self.positions = PositionSearch(self.library, self.study, self.sync, self.study_sync)
+        self.mine.engine.path = engine_path
+        self.concepts = Concepts(self.library, self.me)
+        self.plan = Plan(self.library, self.me, self.puzzles, self.concepts,
+                         Engine(engine_path, threads=1, hash_mb=64))
+        self.engine_update = EngineUpdate(self.library.dir, default_binary(), self._use_engine)
+        self.base_fetch = BaseFetch(self.library, self._attach_base)
         self.backups = Backups(self.library, self.puzzles, self.import_lock)
 
     # ---------- dispatch ----------
@@ -543,6 +555,91 @@ class Api:
             return 200, self.puzzles.record(str(body['id']), bool(body.get('won')), body.get('theme'),
                                             body.get('rated', True))
         raise ApiError('unsupported puzzles request', 405)
+
+    def _use_engine(self, path):
+        """Move every engine over to a new build. Each starts again the next time it is asked."""
+        for engine in (self.engine, self.opponent, self.live.engine, self.mine.engine, self.plan.engine):
+            engine.path = path
+            # One that is thinking keeps its process, and picks the new one up when it next starts.
+            if engine.lock.acquire(blocking=False):
+                try:
+                    if engine is not self.live.engine or not self.live.state['running']:
+                        engine.stop()
+                finally:
+                    engine.lock.release()
+
+    def _attach_base(self, path, collection):
+        """Attach a fetched database, behind any import that is already running."""
+        while True:
+            try:
+                return self.handle('POST', 'api/import/reference', {}, {'path': path, 'collection': collection})[1]['added']
+            except ApiError as err:
+                if err.status != 409:
+                    raise
+                time.sleep(1)
+
+    def _route_setup(self, method, rest, query, body):
+        """What Caissa needs before it is at its best, and getting each piece of it."""
+        body, action = body or {}, rest[0] if rest else ''
+        try:
+            if method == 'GET' and not action:
+                puzzles, positions = self.puzzles.status(), self.positions.status()
+                return 200, {
+                    'engine': self.engine_update.status(), 'base': self.base_fetch.status(),
+                    'puzzles': {'puzzles': puzzles['puzzles'], 'download': puzzles['download']},
+                    'positions': {k: positions[k] for k in ('games', 'missing', 'state')},
+                    'account': self._account_status(), 'names': self.me.names(), 'plan': self.plan.options()['on']}
+            if action == 'engine':
+                if method == 'POST' and rest[1:] == ['check']:
+                    return 200, self.engine_update.check()
+                if method == 'POST' and len(rest) == 1:
+                    return 200, self.engine_update.start()
+                if method == 'GET':
+                    return 200, self.engine_update.status()
+            if action == 'base' and len(rest) == 1:
+                return 200, self.base_fetch.start(body.get('path')) if method == 'POST' else self.base_fetch.status(True)
+        except ConnectionError as err:
+            raise ApiError(str(err), 503) from err
+        raise ApiError('unsupported request', 405)
+
+    def _route_plan(self, method, rest, query, body):
+        """The training plan: where points go, over-the-board ratings, and the session under way."""
+        body, action = body or {}, rest[0] if rest else ''
+        if not action and method == 'GET':
+            return 200, self.plan.status()
+        if not action and method == 'PUT':
+            return 200, self.plan.set_options(body)
+        if action == 'read' and method == 'POST':
+            return 200, dict(self.plan.read())
+        if action == 'read' and method == 'GET':
+            return 200, dict(self.plan.state)
+        if action == 'rating' and method == 'POST':
+            return 200, self.plan.add_rating(body.get('rating') or 0, body.get('kind'), body.get('day'))
+        if action == 'rating' and method == 'DELETE':
+            return 200, self.plan.remove_rating(query.get('day'), query.get('kind'))
+        if action == 'session':
+            if method == 'POST':
+                return 200, {'session': self.plan.next() if rest[1:] == ['next'] else self.plan.start(body.get('minutes'))}
+            if method == 'DELETE':
+                self.plan.cancel()
+            return 200, {'session': self.plan.session(), 'on': self.plan.options()['on'],
+                         'minutes': self.plan.options()['minutes']}
+        raise ApiError('unsupported request', 405)
+
+    def _route_concepts(self, method, rest, query, body):
+        """Packs of positions from the reader's own studies, grouped by idea."""
+        body = body or {}
+        if method == 'GET' and not rest:
+            return 200, self.concepts.status()
+        if method == 'GET' and rest == ['item']:
+            return 200, self.concepts.item(query.get('id') or '')
+        if method == 'POST' and rest == ['result']:
+            return 200, self.concepts.record(body['id'], body.get('won'))
+        if method == 'POST' and rest == ['make']:
+            return 200, self.concepts.make(body['collection'])
+        if method == 'DELETE' and len(rest) == 1:
+            return 200, self.concepts.remove(rest[0])
+        raise ApiError('unsupported request', 405)
 
     def _route_positions(self, method, rest, query, body):
         """What can be found by position, reading the rest, and doing that by itself."""
